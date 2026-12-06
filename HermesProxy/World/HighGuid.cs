@@ -37,10 +37,28 @@ public class HighGuidLegacy : HighGuid
         { HighGuidTypeLegacy.Corpse, HighGuidType.Corpse },
     };
 
+    // JimsProxy (transport GUIDs with a 0x6000 or 0x8000 high part): vmangos gave its transports
+    // these two high parts on 2026-11-10 (cmangos before it): 0x6000 for elevators and trams,
+    // 0x8000 for ships and zeppelins. Kronos still sends 0xF120 and 0x1FC0, so under ServerType
+    // Kronos the two values stay unknown, like any other value the proxy has no kind for.
+    static readonly Dictionary<HighGuidTypeLegacy, HighGuidType> VmangosTransportHighToHighType
+        = new Dictionary<HighGuidTypeLegacy, HighGuidType>
+    {
+        { HighGuidTypeLegacy.TransportAlt, HighGuidType.Transport },
+        { HighGuidTypeLegacy.MOTransportAlt, HighGuidType.MOTransport },
+    };
+
+    internal static bool TryResolve(HighGuidTypeLegacy high, Framework.ServerFork serverType, out HighGuidType type)
+    {
+        if (HighLegacyToHighType.TryGetValue(high, out type))
+            return true;
+        return serverType != Framework.ServerFork.Kronos && VmangosTransportHighToHighType.TryGetValue(high, out type);
+    }
+
     public HighGuidLegacy(HighGuidTypeLegacy high)
     {
         this.high = high;
-        if (!HighLegacyToHighType.TryGetValue(high, out highGuidType))
+        if (!TryResolve(high, Framework.Settings.ServerType, out highGuidType))
         {
             Framework.Logging.Log.Print(Framework.Logging.LogType.Warn,
                 $"[HighGuidLegacy] Unknown legacy high-guid 0x{(uint)high:X4} — treating as Null.");

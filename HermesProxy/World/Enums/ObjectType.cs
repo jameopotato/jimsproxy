@@ -138,6 +138,8 @@ public enum HighGuidTypeLegacy
     None                    = -1,
     Item                    = 0x4000,                       // blizz 4000
     ItemContainer           = 0x4700,                       // cmangos equipped/container items in CreateObject burst
+    TransportAlt            = 0x6000,                       // vmangos from 2026-11-10 (cmangos before it): elevators and trams; not under ServerType Kronos, see HighGuidLegacy
+    MOTransportAlt          = 0x8000,                       // vmangos from 2026-11-10 (cmangos before it): ships and zeppelins; not under ServerType Kronos, see HighGuidLegacy
     Player                  = 0x0000,                       // blizz 0000
     GameObject              = 0xF110,                       // blizz F110
     Transport               = 0xF120,                       // blizz F120 (for GAMEOBJECT_TYPE_TRANSPORT)
