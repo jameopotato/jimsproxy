@@ -1526,6 +1526,11 @@ public sealed class GameSessionData
     public Dictionary<WowGuid128, Dictionary<int, UpdateField>> ObjectCacheLegacy = [];
     public Dictionary<WowGuid128, UpdateFieldsArray> ObjectCacheModern = [];
     public Dictionary<WowGuid128, ObjectType> OriginalObjectTypes = [];
+    // JimsProxy (transport GUIDs with a 0x6000 or 0x8000 high part): which left-out creates (legacy
+    // high part and object type) and which kept-whole transports (legacy high part and game object
+    // type) this session has already logged. Receive-thread only.
+    public HashSet<(uint LegacyHigh, ObjectType ObjectType)> CreatesLeftOutLogged = [];
+    public HashSet<(uint LegacyHigh, int GameObjectType)> TransportsKeptWholeLogged = [];
     public Dictionary<WowGuid128, uint[]> ItemGems = [];
     public Dictionary<uint, Class> CreatureClasses = [];
     public Dictionary<string, int> ChannelIds = [];

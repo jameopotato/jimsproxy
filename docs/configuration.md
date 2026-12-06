@@ -37,7 +37,7 @@ default unless added. **Default** is the effective out-of-the-box value.
 | `ServerBuild` | `auto` | ✅ | Legacy server build. `auto` selects `5875` (1.12.1) for a 1.14 client. Explicit values: `5875`, `6005`, `6141` (1.12.x), `8606` (2.4.3). |
 | `ClientBuild` | `42597` | ✅ | Must match the client build exactly. `42597` (1.14.2) is the tested build. If the key is absent the built-in default is `40892` (2.5.2), so keep it. |
 | `ClientSeed` | *(static seed)* | ✅ | Fallback authentication seed; per-build seeds from `CSV/BuildAuthSeeds.csv` take precedence. Leave unchanged. |
-| `ServerType` | `Kronos` | ✅ | Server fork: selects fork-specific message formats and item-data overlays. `Kronos` or `Generic` (untested). |
+| `ServerType` | `Kronos` | ✅ | Server fork. `Kronos`: Twinstar's fork, with its message formats and item-data overlays. `Generic`: stock vmangos and cmangos, including the transport GUIDs they send since November 2026. `Generic` has far fewer hours of play behind it than `Kronos`. |
 | `ReportedOS` | `OSX` | ✅ | Operating system reported to the server. |
 | `ReportedPlatform` | `x86` | ✅ | Platform reported to the server. |
 | `ExternalAddress` | `127.0.0.1` | ✅ | Address clients connect to; relevant only when serving other machines. |
