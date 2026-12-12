@@ -1,0 +1,41 @@
+using HermesProxy;
+using Xunit;
+
+namespace HermesProxy.Tests.World;
+
+/// <summary>
+/// JimsProxy (#418): the latency the keepalive CMSG_PING reports, see <see cref="GameSessionData.LatencyForPing"/>.
+/// It used to be a constant 0. A native client reports its measured round trip, and the server reads the field.
+/// </summary>
+public class PingLatencyTests
+{
+    [Fact]
+    public void NoRoundTripMeasuredYet_ReportsZero()
+    {
+        Assert.Equal(0u, GameSessionData.LatencyForPing(-1));
+    }
+
+    [Theory]
+    [InlineData(0L, 0u)]
+    [InlineData(158L, 158u)]
+    [InlineData(299L, 299u)]
+    public void ReportsTheMeasuredRoundTrip(long rttMs, uint expected)
+    {
+        Assert.Equal(expected, GameSessionData.LatencyForPing(rttMs));
+    }
+
+    [Fact]
+    public void HighRoundTripsAreReported()
+    {
+        // The spell-timing smoothing drops samples above 300 ms as outliers; the reported latency must not, or
+        // high-ping players would report a stale or zero value.
+        Assert.Equal(450u, GameSessionData.LatencyForPing(450));
+        Assert.Equal(1200u, GameSessionData.LatencyForPing(1200));
+    }
+
+    [Fact]
+    public void AbsurdValuesAreCapped()
+    {
+        Assert.Equal(60_000u, GameSessionData.LatencyForPing(5_000_000));
+    }
+}
