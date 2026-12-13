@@ -142,11 +142,7 @@ public partial class WorldClient
                 if (mail.ItemTextId != 0 && !GetSession().GameState.ItemTexts.ContainsKey(mail.ItemTextId))
                 {
                     GetSession().GameState.RequestedItemTextIds.Add(mail.ItemTextId);
-                    WorldPacket query = new WorldPacket(Opcode.CMSG_ITEM_TEXT_QUERY);
-                    query.WriteUInt32(mail.ItemTextId);
-                    query.WriteInt32(mail.MailID);
-                    query.WriteUInt32(0); // unk
-                    SendPacket(query);
+                    SendPacket(BuildMailTextQuery(mail.ItemTextId, (uint)mail.MailID, Framework.Settings.ServerType));
                 }
             }
 
@@ -326,5 +322,24 @@ public partial class WorldClient
             gameState.PendingMailTakeAttachId.TryRemove(mail.MailID, out _);
         }
         return mail;
+    }
+
+    // High part of a mail GUID on vmangos (HIGHGUID_MAIL). vmangos notes it as the form the
+    // 1.12 client uses in CMSG_ITEM_TEXT_QUERY.
+    internal const ulong LegacyMailGuidHigh = 0x7000UL << 48;
+
+    // CMSG_ITEM_TEXT_QUERY for a mail's body: the text id, then the GUID of the mail holding it.
+    // Since vmangos bc76110 (2026-12-04) the server answers only when that GUID is a mail GUID
+    // (high part 0x7000, counter = mail id) for a mail of the player with this text id, an empty
+    // GUID, or an item the player holds. Otherwise it sends nothing. The proxy holds the mail list
+    // until every text has arrived, so the older form (mail id with a zero high part) left any
+    // mailbox holding a mail with text empty (#581). Servers before bc76110 ignore the GUID.
+    // Kronos keeps the bytes it has always been sent.
+    internal static WorldPacket BuildMailTextQuery(uint itemTextId, uint mailId, Framework.ServerFork serverType)
+    {
+        WorldPacket query = new WorldPacket(Opcode.CMSG_ITEM_TEXT_QUERY);
+        query.WriteUInt32(itemTextId);
+        query.WriteUInt64(serverType == Framework.ServerFork.Kronos ? mailId : LegacyMailGuidHigh | mailId);
+        return query;
     }
 }
