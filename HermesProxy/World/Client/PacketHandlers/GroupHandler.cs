@@ -358,15 +358,83 @@ public partial class WorldClient
         }
         else
         {
+            WowGuid64 answerer = packet.ReadGuid();
             ReadyCheckResponse ready = new ReadyCheckResponse();
-            ready.Player = packet.ReadGuid().To128(state);
+            ready.Player = answerer.To128(state);
             ready.IsReady = packet.ReadBool();
             ready.PartyGUID = state.GetCurrentGroupGuid();
             SendPacketToClient(ready);
 
+            // #588: pass the answer on to the other proxies in the raid while the check runs.
+            if (ReadyCheck.IsRunning())
+                ShareReadyCheck(ReadyCheckShare.EncodeAnswer(answerer, ready.IsReady));
+
             if (ReadyCheck.OnServerAnswer(ready.Player, CountReadyCheckMembers()))
+            {
                 SendReadyCheckCompleted();
+                ShareReadyCheck(ReadyCheckShare.EncodeEnd());
+            }
         }
+    }
+
+    // #588: the leader's proxy shares what only the leader receives, as a hidden raid or party
+    // addon message, when the player chose to (JimsPlus "Share ready check answers", on by default).
+    internal Action<string>? ReadyCheckShareSpyForTest;
+
+    void ShareReadyCheck(string text)
+    {
+        var session = GetSession();
+        var state = session.GameState;
+        var group = state.GetCurrentGroup();
+        if (!session.ReadyCheckShare || group == null || state.GetCurrentGroupLeader() != state.CurrentPlayerGuid)
+            return;
+
+        if (ReadyCheckShareSpyForTest is { } spy)
+        {
+            spy(text);
+            return;
+        }
+
+        var type = group.PartyFlags.HasFlag(GroupFlags.Raid) ? ChatMessageTypeVanilla.Raid : ChatMessageTypeVanilla.Party;
+        SendMessageChatVanilla(type, (uint)Language.Addon, text, "", "");
+    }
+
+    // #588: a share from the raid leader's proxy, as it arrives in party or raid chat. Returns
+    // false when the text is not one; a share is never shown as chat, whatever happens to it.
+    internal bool TryHandleReadyCheckShare(WowGuid128 sender, ChatMessageTypeVanilla chatType, string text)
+    {
+        if (!ReadyCheckShare.IsShare(text))
+            return false;
+
+        var state = GetSession().GameState;
+        bool groupChat = chatType is ChatMessageTypeVanilla.Party or ChatMessageTypeVanilla.Raid or ChatMessageTypeVanilla.RaidLeader;
+        if (!groupChat
+            || sender == state.CurrentPlayerGuid // the server sends the leader its own share too
+            || sender != state.GetCurrentGroupLeader()
+            || !ReadyCheckShare.TryDecode(text, out var kind, out WowGuid64 player, out bool isReady))
+            return true;
+
+        var group = state.GetCurrentGroup();
+        if (group == null)
+            return true;
+
+        if (kind == ReadyCheckShare.Kind.Answer)
+        {
+            if (!ReadyCheck.OnSharedAnswer())
+                return true;
+            ReadyCheckResponse answer = new ReadyCheckResponse();
+            answer.PartyGUID = group.PartyGUID;
+            answer.Player = player.To128(state);
+            answer.IsReady = isReady;
+            SendPacketToClient(answer);
+        }
+        else if (ReadyCheck.TakeSharedEnd())
+        {
+            // The leader's check is over: end this one the normal way. Anyone still pending did
+            // not answer the leader either.
+            SendReadyCheckCompleted();
+        }
+        return true;
     }
 
     // The player's own client asked to start a check (CMSG_DO_READY_CHECK). Returns the start to

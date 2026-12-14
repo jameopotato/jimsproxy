@@ -36,6 +36,9 @@ f:SetScript("OnEvent", function(_, _, addon)
     if JimsPlusDB.taxiFix == nil then JimsPlusDB.taxiFix = true end
     if JimsPlusDB.bagSortOrder == nil then JimsPlusDB.bagSortOrder = false end
     if JimsPlusDB.performanceMode == nil then JimsPlusDB.performanceMode = false end
+    -- Ready Check page (ReadyCheck.lua): the raid chat line is opt-in; sharing the answers is on.
+    if JimsPlusDB.readyCheckPost == nil then JimsPlusDB.readyCheckPost = false end
+    if JimsPlusDB.readyCheckShare == nil then JimsPlusDB.readyCheckShare = true end
     -- Incoming heals: a main switch, off by default, and under it one switch per kind of frame,
     -- on by default. Test builds saved the kinds alone (all off by default) and before that one
     -- raid switch (nativeHealAmount): a test install with a kind on keeps it and gets the main

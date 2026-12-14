@@ -27,8 +27,8 @@ internal sealed class ReadyCheckTracker
     public enum EndAction
     {
         None,
-        // This proxy saw the real answers (the leader): end the check the normal way, which
-        // shows anyone who never answered as not ready.
+        // This proxy saw the real answers (the leader, or a member the leader shared them
+        // with): end the check the normal way, which shows anyone who never answered as not ready.
         Complete,
         // No answers ever reached this proxy: once the client's 30 s are up, mark every member
         // ready, which clears each icon without a chat line.
@@ -43,6 +43,7 @@ internal sealed class ReadyCheckTracker
     private bool _ownStartPending;
     private bool _ownPopupOpen;
     private int _serverAnswers;
+    private int _sharedAnswers; // #588: answers the leader's proxy shared with this one
 
     internal Func<long> Now = static () => Environment.TickCount64;
 
@@ -65,6 +66,7 @@ internal sealed class ReadyCheckTracker
             _ownStartPending = false;
             _answered.Clear();
             _serverAnswers = 0;
+            _sharedAnswers = 0;
             // The modern client gives no popup to the player it is told started the check.
             _ownPopupOpen = starter != player;
             Volatile.Write(ref _deadline, Now() + (long)LegacyDurationMs + EndMarginMs);
@@ -86,6 +88,33 @@ internal sealed class ReadyCheckTracker
             if (_answered.Count < expected)
                 return false;
 
+            Volatile.Write(ref _deadline, 0);
+            return true;
+        }
+    }
+
+    public bool IsRunning() => Volatile.Read(ref _deadline) != 0;
+
+    // #588: the leader's proxy shared a member's answer. Returns false when no check is running
+    // here, so a share that arrives late draws nothing.
+    public bool OnSharedAnswer()
+    {
+        lock (_lock)
+        {
+            if (_deadline == 0)
+                return false;
+            _sharedAnswers++;
+            return true;
+        }
+    }
+
+    // #588: the leader's check ended. Returns true when that ends the check running here.
+    public bool TakeSharedEnd()
+    {
+        lock (_lock)
+        {
+            if (_deadline == 0)
+                return false;
             Volatile.Write(ref _deadline, 0);
             return true;
         }
@@ -120,7 +149,7 @@ internal sealed class ReadyCheckTracker
                 return EndAction.None;
 
             Volatile.Write(ref _deadline, 0);
-            if (playerIsLeader || _serverAnswers > 0)
+            if (playerIsLeader || _serverAnswers > 0 || _sharedAnswers > 0)
                 return EndAction.Complete;
             return _ownPopupOpen ? EndAction.ClearAndComplete : EndAction.Clear;
         }

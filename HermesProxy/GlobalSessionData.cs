@@ -4814,6 +4814,9 @@ public class GlobalSessionData
     public volatile WorldSocket? LingeringInstanceSocket;
     public AuthClient AuthClient = null!;
     public WorldClient? WorldClient;
+    // JimsProxy (#588): JimsPlus "Share ready check answers with the raid" (as leader), on by
+    // default; JimsPlus sends the choice at every loading screen ("R" sideband).
+    public volatile bool ReadyCheckShare = true;
     // JimsProxy: set true on SMSG_LOGOUT_COMPLETE so the next CMSG_PLAYER_LOGIN
     // tears down and recreates WorldClient. Twinstar accepts a second
     // CMSG_PLAYER_LOGIN on the same world TCP (the LOGIN_VERIFY_WORLD comes

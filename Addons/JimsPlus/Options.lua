@@ -119,8 +119,9 @@ end
 
 ---------------------------------------------------------------------------
 -- Panels: the "JimsPlus" page carries the client fixes (two columns, to leave room),
--- Incoming Heals, Pet Bar and Bags; Cast Bars is the one sub-page in the Interface
--- Options left tree (it is the largest, most distinct group). Kept deliberately shallow.
+-- Incoming Heals, Pet Bar and Bags. Cast Bars and Ready Check are sub-pages in the
+-- Interface Options left tree: the main page is full, and each is a distinct group.
+-- Kept deliberately shallow.
 --
 -- Wording follows the launcher's UI voice guide: sentence-case labels, Title Case
 -- section headers and buttons, a plain first line in each tooltip with the detail
@@ -146,6 +147,15 @@ do
     t:SetText("|cFF00FF00JimsPlus|r  Cast Bars")
 end
 
+local panelReady = CreateFrame("Frame", nil, UIParent)
+panelReady.name = "Ready Check"
+panelReady.parent = "JimsPlus"
+do
+    local t = panelReady:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    t:SetPoint("TOPLEFT", 16, -16)
+    t:SetText("|cFF00FF00JimsPlus|r  Ready Check")
+end
+
 local function OpenPanel(p)
     -- Classic InterfaceOptionsFrame_OpenToCategory needs two calls to actually open.
     InterfaceOptionsFrame_OpenToCategory(p)
@@ -158,6 +168,12 @@ local btnCastTop = CreateButton(root, -16, "Cast Bars  >", 120,
 btnCastTop:ClearAllPoints()
 btnCastTop:SetPoint("TOPRIGHT", root, "TOPRIGHT", -16, -16)
 btnCastTop:SetScript("OnClick", function() OpenPanel(panelCast) end)
+
+local btnReadyTop = CreateButton(root, -16, "Ready Check  >", 130,
+    "Open the Ready Check page: results in raid chat, and sharing the\nanswers with the raid.")
+btnReadyTop:ClearAllPoints()
+btnReadyTop:SetPoint("TOPRIGHT", btnCastTop, "TOPLEFT", -8, 0)
+btnReadyTop:SetScript("OnClick", function() OpenPanel(panelReady) end)
 
 -- A section header with a thin rule beneath it, so the groups read as distinct blocks.
 local function CreateSection(parent, text, yOffset)
@@ -203,11 +219,11 @@ local cbTooltipFix = CreateCheckbox(root, y,
 y = y - 28
 
 local cbMoonkinSound = CreateCheckbox(root, y,
-    "Moonkin Form sound  |cFF888888(Druid only)|r",
+    "Moonkin Form sound  |cFF888888(Druid)|r  |cFFFF6600(reload required)|r",
     "Plays Moonkin Form's own transformation sound. Without this the\n1.14 client plays the Bear Form sound.\n\nDruids only. On by default. Takes effect after /reload.")
 
 local cbApiCompat = CreateCheckbox(root, y,
-    "Modern addon API shims  |cFFFF6600(reload)|r",
+    "Modern addon API shims  |cFFFF6600(reload required)|r",
     "Adds newer addon APIs the 1.14.2 client lacks, so addons and\nWeakAuras written for later clients stop erroring: C_Container, the\nC_Spell range check, vehicle API stubs and a scroll-frame helper.\n\nIt only adds what's missing. Nothing the client already has is\nreplaced.\n\nBased on HermesCompat by techgeekpr (MIT).\n\nOff by default. Turn it on if an addon you use needs it.\nTakes effect after /reload.",
     COLUMN_2)
 y = y - 28
@@ -268,8 +284,8 @@ CreateDescription(root, "For hunters and warlocks. The 1.14 client can't put a p
 y = y - 30
 
 local cbPetLock = CreateCheckbox(root, y,
-    "Lock pet command & stance buttons",
-    "Keeps Attack, Follow, Stay and the Aggressive, Defensive and Passive\nbuttons on the pet bar, and puts one back if a spell is dropped\nonto it.\n\nOff by default. Shortcut: /jp petlock")
+    "Lock pet command & stance buttons  |cFF888888(this character)|r",
+    "Keeps Attack, Follow, Stay and the Aggressive, Defensive and Passive\nbuttons on the pet bar, and puts one back if a spell is dropped\nonto it.\n\nSaved for this character only. Off by default. Shortcut: /jp petlock")
 y = y - 32
 
 local btnPetReset = CreateButton(root, y, "Reset Pet Bar", 150,
@@ -299,11 +315,11 @@ CreateDescription(panelCast, "Cast bars for other players and NPCs, which the 1.
 y = y - 46
 
 local castbarUnits = {
-    { key = "target",    label = "Target",     tooltip = "Shows what your target is casting." },
-    { key = "nameplate", label = "Nameplates",  tooltip = "Shows a cast bar on each nameplate, so several casts are visible\nat once." },
-    { key = "focus",     label = "Focus",       tooltip = "Shows what your focus is casting while you target something else." },
-    { key = "player",    label = "Player  |cFF888888(reskins Blizzard bar)|r", tooltip = "Gives your own cast bar the JimsPlus look and corrects the icon on\ntradeskill casts.\n\nTurn it off to keep Blizzard's look, or if another addon styles your\ncast bar." },
-    { key = "party",     label = "Party members", tooltip = "Shows a cast bar on each party member's frame, in groups of up to 5.\n\nFor a grouped healer you can't see, the bar shows the heal their\nHealComm addon announces: the spell's name when it is certain,\n\"Unknown Heal\" when it isn't." },
+    { key = "target",    label = "Target",     tooltip = "Shows what your target is casting.\n\nOn by default." },
+    { key = "nameplate", label = "Nameplates",  tooltip = "Shows a cast bar on each nameplate, so several casts are visible\nat once.\n\nOn by default." },
+    { key = "focus",     label = "Focus",       tooltip = "Shows what your focus is casting while you target something else.\n\nOn by default." },
+    { key = "player",    label = "Player  |cFF888888(reskins Blizzard bar)|r", tooltip = "Gives your own cast bar the JimsPlus look and corrects the icon on\ntradeskill casts.\n\nTurn it off to keep Blizzard's look, or if another addon styles your\ncast bar.\n\nOff by default." },
+    { key = "party",     label = "Party members", tooltip = "Shows a cast bar on each party member's frame, in groups of up to 5.\n\nFor a grouped healer you can't see, the bar shows the heal their\nHealComm addon announces: the spell's name when it is certain,\n\"Unknown Heal\" when it isn't.\n\nOff by default." },
 }
 
 local castbarCBs = {}
@@ -316,6 +332,27 @@ y = y - 8
 local cbPerf = CreateCheckbox(panelCast, y,
     "Performance Mode  |cFFFFD100(suspends cast bars)|r",
     "Stops all JimsPlus cast bars: nothing is drawn, no casts are tracked,\nand the proxy stops sending cast data. For crowded fights where the\nframe rate drops, such as battlegrounds and large pulls.\n\nEvery other JimsPlus fix stays on. Shortcut: /jp perf")
+
+---------------------------------------------------------------------------
+-- Ready Check sub-page (ReadyCheck.lua; the proxy does the sharing)
+---------------------------------------------------------------------------
+y = -44
+CreateDescription(panelReady, "A vanilla server sends ready check answers to the raid leader only. The proxy ends every check for you, and the raid leader's proxy can pass the answers on to the rest of the raid.", y)
+y = y - 46
+
+local readyOptions = {
+    { key = "readyCheckPost",
+      label = "Post ready check results in raid chat  |cFF888888(when you lead)|r",
+      tooltip = "When your ready check ends, posts one line in raid chat, for example:\n\"Ready check: 37/40 ready. Not ready: Ironbeard. AFK: Frostbeard.\"\n\nEveryone in the raid sees it, 1.12 players too. Offline members\naren't counted.\n\nOff by default. Takes effect immediately." },
+    { key = "readyCheckShare",
+      label = "Share ready check answers with the raid  |cFF888888(when you lead)|r",
+      tooltip = "Passes each answer you receive on to the other proxy players in the\nraid, so their raid frames can show it.\n\nThe messages are hidden. Nobody sees them in chat.\n\nOn by default. Takes effect immediately." },
+}
+local readyCBs = {}
+for _, info in ipairs(readyOptions) do
+    readyCBs[info.key] = CreateCheckbox(panelReady, y, info.label, info.tooltip)
+    y = y - 28
+end
 
 ---------------------------------------------------------------------------
 -- Sync checkbox state from saved variables
@@ -344,9 +381,13 @@ local function RefreshCheckboxes()
     end
     SetHealKindsEnabled(healShow)
     cbPetLock:SetChecked(JimsPlusCharDB and JimsPlusCharDB.petBarLock and true or false)
+    for _, info in ipairs(readyOptions) do
+        readyCBs[info.key]:SetChecked(namespace:IsReadyCheckOptionOn(info.key))
+    end
 end
 root:SetScript("OnShow", RefreshCheckboxes)
 panelCast:SetScript("OnShow", RefreshCheckboxes)
+panelReady:SetScript("OnShow", RefreshCheckboxes)
 
 local initFrame = CreateFrame("Frame")
 initFrame:RegisterEvent("PLAYER_LOGIN")
@@ -365,7 +406,7 @@ cbTooltipFix:SetScript("OnClick", function(self)
     if namespace.db then
         namespace.db.tooltipFix = enabled
     end
-    print("|cFF00FF00[JimsPlus]|r Off-class armor red text: " .. (enabled and "on" or "off") .. ". Takes effect after /reload.")
+    print("|cFF00FF00[JimsPlus]|r Off-class armor / weapon red text: " .. (enabled and "on" or "off") .. ". Takes effect after /reload.")
 end)
 
 cbMoonkinSound:SetScript("OnClick", function(self)
@@ -390,7 +431,7 @@ cbBowSheathe:SetScript("OnClick", function(self)
     if namespace.db then
         namespace.db.bowSheatheFix = enabled
     end
-    print("|cFF00FF00[JimsPlus]|r Bow 2H-sheathe fix: " .. (enabled and "on" or "off") .. ".")
+    print("|cFF00FF00[JimsPlus]|r Show 2H weapon on back with a bow: " .. (enabled and "on" or "off") .. ".")
 end)
 
 cbBagSort:SetScript("OnClick", function(self)
@@ -422,6 +463,13 @@ for _, info in ipairs(healKinds) do
     end)
 end
 
+for _, info in ipairs(readyOptions) do
+    local key = info.key
+    readyCBs[key]:SetScript("OnClick", function(self)
+        namespace:SetReadyCheckOption(key, self:GetChecked() and true or false)
+    end)
+end
+
 for _, info in ipairs(castbarUnits) do
     local key = info.key
     castbarCBs[key]:SetScript("OnClick", function(self)
@@ -438,10 +486,11 @@ for _, info in ipairs(castbarUnits) do
 end
 
 ---------------------------------------------------------------------------
--- Register (parent first, then the one sub-page)
+-- Register (parent first, then the sub-pages)
 ---------------------------------------------------------------------------
 InterfaceOptions_AddCategory(root)
 InterfaceOptions_AddCategory(panelCast)
+InterfaceOptions_AddCategory(panelReady)
 
 SLASH_JIMSPLUS1 = "/jimsplus"
 SLASH_JIMSPLUS2 = "/jp"
