@@ -100,8 +100,15 @@ public partial class WorldSocket
     [PacketHandler(Opcode.CMSG_DO_READY_CHECK)]
     void HandlReadyCheck(DoReadyCheck raid)
     {
+        // JimsProxy (#586): the 1.12 start does not name a starter, and Kronos does not send it
+        // back to the player who asked. See WorldClient.BeginOwnReadyCheck.
+        ReadyCheckStarted? ownStart = GetSession().WorldClient?.BeginOwnReadyCheck(Framework.Settings.ServerType);
+
         WorldPacket packet = new WorldPacket(Opcode.MSG_RAID_READY_CHECK);
         SendPacketToServer(packet);
+
+        if (ownStart != null)
+            SendPacket(ownStart); // on this connection, like the echo of the player's answer
     }
 
     [PacketHandler(Opcode.CMSG_READY_CHECK_RESPONSE)]
@@ -111,11 +118,15 @@ public partial class WorldSocket
         packet.WriteBool(raid.IsReady);
         SendPacketToServer(packet);
 
+        // The server sends answers to the leader only, so echo the player's own, under the same
+        // party GUID as the start.
         ReadyCheckResponse ready = new ReadyCheckResponse();
         ready.Player = GetSession().GameState.CurrentPlayerGuid;
         ready.IsReady = raid.IsReady;
-        ready.PartyGUID = WowGuid128.Create(HighGuidType703.Party, 1000);
+        ready.PartyGUID = GetSession().GameState.GetCurrentGroupGuid();
         SendPacket(ready);
+
+        GetSession().WorldClient?.ReadyCheck.OnOwnAnswerSent(); // JimsProxy (#586): the popup is closed
     }
 
     [PacketHandler(Opcode.CMSG_UPDATE_RAID_TARGET)]
