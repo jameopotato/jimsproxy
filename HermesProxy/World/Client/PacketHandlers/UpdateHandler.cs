@@ -268,6 +268,10 @@ public partial class WorldClient
         // MIRASU (onyxia-landed-still-hovering): forget hover state on destroy — a missed UNSET_HOVER while out of range must not poison the stable guid; re-approach re-seeds if still airborne.
         SetHoverState(guid, false, "destroyed", synthesize: false);
 
+        // JimsProxy (announced heals): end any incoming heal the HealComm bridge attached to a
+        // cast of this unit while the client still has the unit; nothing removes it afterwards.
+        GetSession().HealCommBridge.OnUnitLeavingView(guid);
+
         UpdateObject updateObject = new UpdateObject(GetSession().GameState);
         updateObject.DestroyedGuids.Add(guid);
         SendPacketToClient(updateObject);
@@ -528,7 +532,12 @@ public partial class WorldClient
                     GetSession().GameState.NeedsFullAuraRefresh.Remove(guid);
                     // JimsProxy (out-of-range-ghost): unit re-created → stop suppressing its movement.
                     GetSession().GameState.ClearRecentlyDestroyedObject(guid);
-                    ReadCreateObjectBlock(packet, guid, updateData, auraUpdate, i);
+                    if (!ReadCreateObjectBlock(packet, guid, updateData, auraUpdate, i))
+                    {
+                        ReportCreateLeftOut(oldGuid, guid, updateData.CreateData.ObjectType, type);
+                        break;
+                    }
+                    NoteTransportKeptWhole(oldGuid, updateData);
                     // JimsProxy (aura re-send after a loading screen): this create lists the
                     // player's auras, so the loading screen it falls in needs no re-send.
                     if (guid == GetSession().GameState.CurrentPlayerGuid)
@@ -570,7 +579,12 @@ public partial class WorldClient
                     GetSession().GameState.NeedsFullAuraRefresh.Remove(guid);
                     // JimsProxy (out-of-range-ghost): unit re-created → stop suppressing its movement.
                     GetSession().GameState.ClearRecentlyDestroyedObject(guid);
-                    ReadCreateObjectBlock(packet, guid, updateData, auraUpdate, i);
+                    if (!ReadCreateObjectBlock(packet, guid, updateData, auraUpdate, i))
+                    {
+                        ReportCreateLeftOut(oldGuid, guid, updateData.CreateData.ObjectType, type);
+                        break;
+                    }
+                    NoteTransportKeptWhole(oldGuid, updateData);
                     // JimsProxy (aura re-send after a loading screen): this create lists the
                     // player's auras, so the loading screen it falls in needs no re-send.
                     if (guid == GetSession().GameState.CurrentPlayerGuid)
@@ -938,6 +952,9 @@ public partial class WorldClient
             // died to were uncached (in_client_cache=False) yet still emitting threat. Mirrors the destroy
             // handler so out-of-range and destroy are consistent.
             GetSession().ThreatTracker.OnUnitDestroyed(guid);
+            // JimsProxy (announced heals): as in the destroy handler, ahead of the update that
+            // takes the unit off the client.
+            GetSession().HealCommBridge.OnUnitLeavingView(guid);
             // JimsProxy (out-of-range-ghost): suppress stray trailing movement for this guid until it is re-created on re-approach.
             GetSession().GameState.MarkObjectRecentlyDestroyed(guid);
             // JimsProxy (another player stuck dancing): a unit that left this client's view no longer
@@ -951,12 +968,68 @@ public partial class WorldClient
         }
     }
 
-    private void ReadCreateObjectBlock(WorldPacket packet, WowGuid128 guid, ObjectUpdate updateData, AuraUpdate auraUpdate, object index)
+    // Returns false when the create is left out of the translated packet: its GUID is of a kind the
+    // proxy does not know (it translates to the empty GUID), or the object type the server wrote is
+    // one the update made for that GUID has no section for. Translating it anyway failed on the
+    // first field of the missing section and ended the session (2026-12-04, a vmangos server's
+    // transports with a 0x6000 or 0x8000 high part in the first object update after login). The
+    // block is still read to its end, so the next one starts at the right byte; nothing of it is
+    // stored.
+    private bool ReadCreateObjectBlock(WorldPacket packet, WowGuid128 guid, ObjectUpdate updateData, AuraUpdate auraUpdate, object index)
     {
-        updateData.CreateData.ObjectType = ObjectTypeConverter.Convert((ObjectTypeLegacy)packet.ReadUInt8());
-        GetSession().GameState.StoreOriginalObjectType(guid, updateData.CreateData.ObjectType);
+        ObjectType objectType = ObjectTypeConverter.Convert((ObjectTypeLegacy)packet.ReadUInt8());
+        updateData.CreateData.ObjectType = objectType;
+        if (guid.IsEmpty() || !updateData.HasDataFor(objectType))
+        {
+            ReadMovementUpdateBlock(packet, guid, null, index);
+            ReadValuesUpdateBlock(packet, ref objectType, index, true, null, out _, out _);
+            return false;
+        }
+
+        GetSession().GameState.StoreOriginalObjectType(guid, objectType);
         ReadMovementUpdateBlock(packet, guid, updateData, index);
-        ReadValuesUpdateBlockOnCreate(packet, guid, updateData.CreateData.ObjectType, updateData, auraUpdate, index);
+        ReadValuesUpdateBlockOnCreate(packet, guid, objectType, updateData, auraUpdate, index);
+        return true;
+    }
+
+    // One event per session for each legacy high part and object type left out, with the whole
+    // legacy GUID: one log is then enough to tell what the server sent.
+    private void ReportCreateLeftOut(WowGuid64 legacyGuid, WowGuid128 guid, ObjectType objectType, UpdateTypeLegacy updateType)
+    {
+        uint legacyHigh = (uint)(legacyGuid.Low >> 48);
+        if (!GetSession().GameState.CreatesLeftOutLogged.Add((legacyHigh, objectType)))
+            return;
+
+        Log.Print(LogType.Warn, $"Left out a {objectType} create: legacy GUID 0x{legacyGuid.Low:X16} cannot be used for that object type.");
+        Log.Event("update.create.left_out", new
+        {
+            legacy_guid = $"0x{legacyGuid.Low:X16}",
+            legacy_high = $"0x{legacyHigh:X4}",
+            guid_type = guid.GetHighType().ToString(),
+            object_type = objectType.ToString(),
+            update_type = updateType.ToString(),
+        });
+    }
+
+    // Notes, once per session for each such high part and game object type, a transport whose legacy
+    // GUID is kept whole (WowGuid64.KeepsWholeValue), so a log shows that the translation ran and
+    // on what kind of object.
+    private void NoteTransportKeptWhole(WowGuid64 legacyGuid, ObjectUpdate updateData)
+    {
+        if (!Settings.DebugOutput || !legacyGuid.KeepsWholeValue())
+            return;
+        int gameObjectType = updateData.GameObjectData?.TypeID ?? -1;
+        if (!GetSession().GameState.TransportsKeptWholeLogged.Add(((uint)(legacyGuid.Low >> 48), gameObjectType)))
+            return;
+
+        Log.Event("guid.legacy.transport_kept_whole", new
+        {
+            legacy_guid = $"0x{legacyGuid.Low:X16}",
+            object_type = updateData.CreateData.ObjectType.ToString(),
+            gameobject_type = gameObjectType,
+            entry = updateData.ObjectData.EntryID,
+            has_position = updateData.CreateData.MoveInfo != null,
+        });
     }
 
     public void ReadValuesUpdateBlockOnCreate(WorldPacket packet, WowGuid128 guid, ObjectType type, ObjectUpdate updateData, AuraUpdate auraUpdate, object index)
@@ -3055,7 +3128,25 @@ WowGuid128 charmedBy = GetGuidValue(updates, UnitField.UNIT_FIELD_CHARMEDBY).To1
                 if (objectType == ObjectType.Unit)
                     GetSession().GameState.StoreCreatureClass(guid.GetEntry(), (Class)updateData.UnitData.ClassId);
                 else
+                {
                     updateData.PlayerData.ArenaFaction = (byte)(GameData.IsAllianceRace((Race)updateData.UnitData.RaceId) ? 1 : 0);
+
+                    // JimsProxy (class on sight): remember a player's race, class and sex from
+                    // seeing them. Until now the player cache learned these only from a name query
+                    // (also who, guild and arena rosters), and the client asks for a name only when
+                    // it does not already hold it from an earlier login. A group list carries no
+                    // class either, so a party member could stand in view all session with no
+                    // class on record: the HealComm bridge then took a shaman for a priest.
+                    if (guid.IsPlayer() && rawClassId >= (byte)Class.Warrior && rawClassId <= (byte)Class.Druid)
+                    {
+                        GetSession().GameState.UpdatePlayerCache(guid, new PlayerCache
+                        {
+                            RaceId = (Race)updateData.UnitData.RaceId,
+                            ClassId = (Class)rawClassId,
+                            SexId = updateData.UnitData.SexId <= (byte)Gender.Female ? (Gender)updateData.UnitData.SexId : Gender.None,
+                        });
+                    }
+                }
             }
 
             int UNIT_FIELD_POWER1 = LegacyVersion.GetUpdateField(UnitField.UNIT_FIELD_POWER1);

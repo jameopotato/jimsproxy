@@ -37,7 +37,7 @@ default unless added. **Default** is the effective out-of-the-box value.
 | `ServerBuild` | `auto` | ✅ | Legacy server build. `auto` selects `5875` (1.12.1) for a 1.14 client. Explicit values: `5875`, `6005`, `6141` (1.12.x), `8606` (2.4.3). |
 | `ClientBuild` | `42597` | ✅ | Must match the client build exactly. `42597` (1.14.2) is the tested build. If the key is absent the built-in default is `40892` (2.5.2), so keep it. |
 | `ClientSeed` | *(static seed)* | ✅ | Fallback authentication seed; per-build seeds from `CSV/BuildAuthSeeds.csv` take precedence. Leave unchanged. |
-| `ServerType` | `Kronos` | ✅ | Server fork: selects fork-specific message formats and item-data overlays. `Kronos` or `Generic` (untested). |
+| `ServerType` | `Kronos` | ✅ | Server fork. `Kronos`: Twinstar's fork, with its message formats and item-data overlays. `Generic`: stock vmangos, including the transport GUIDs it sends since November 2026. `Generic` has far fewer hours of play behind it than `Kronos`. |
 | `ReportedOS` | `OSX` | ✅ | Operating system reported to the server. |
 | `ReportedPlatform` | `x86` | ✅ | Platform reported to the server. |
 | `ExternalAddress` | `127.0.0.1` | ✅ | Address clients connect to; relevant only when serving other machines. |
@@ -118,6 +118,8 @@ Off by default and not in the shipped file. For testing at a developer's request
 | `RttPrefire` | Only with `LowLatencyMode`. `off` (default) forwards everything; `timer` holds a press in the last 400 ms of the cooldown and releases it at the estimated expiry. Other modes are developer-only. |
 | `IdentityPinnedCastIds` | Only with `LowLatencyMode`. Deterministic cast start/finish pairing. |
 | `RefireSpellGo` | Re-sends an instant cast's completion about 8 ms later to close casts the client dropped (stuck pose, looping sound, lit button). |
+| `HealCommNativeAmountInRange` | A heal announced by the addon of a healer in range also reaches the client's built-in incoming-heal number (frames that do not use LibHealComm-4.0), by sending the cast's start again with the amount. Adds a second "begins to cast" combat log line per such heal. The 1.14.2 raid frames do not draw that number themselves: JimsPlus (main page, "Incoming Heals": Raid frames, Party frames, Player frame, Target frame) draws the bars on those Blizzard frames, from LibHealComm-4.0 when an addon has loaded it and from this number otherwise (it asks the proxy for it only then). The key turns the amount on for every player on the proxy; without the checkbox only unit frame addons that read the client's own number show it. |
+| `HealCommAnnounceSpellId` | Adds the spell being cast to this player's heal announcement as a fifth field, so a proxied group member out of range shows the real spell. HealComm-1.0 and pfUI ignore the field; a 1.12 addon that does not would stop showing this player's heals. |
 
 ---
 

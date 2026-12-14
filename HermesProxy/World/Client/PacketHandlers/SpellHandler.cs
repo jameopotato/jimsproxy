@@ -1197,6 +1197,12 @@ public partial class WorldClient
             {
                 castId = trackedCastId;
                 pairedLiveObservedCast = pairedLive;
+                // JimsProxy (announced heals): the cast this failure was paired to has ended. If
+                // it is the heal the HealComm bridge is tracking for this caster, the heal ends
+                // here. By cast id: a 1.12 failure names only caster and spell, and the same
+                // packets also report an earlier cast of that spell (44 logged casts of one
+                // healer had such an echo about 80 ms after the next cast began).
+                GetSession().HealCommBridge.OnRealSpellEndFromOther(casterUnit, spellId, trackedCastId, completed: false);
             }
             // JimsProxy: pet AUTO-CAST failure — pull the unique CastID stored at
             // SPELL_START in PetAutoCastActiveCastIds. Without this lookup, the
@@ -1428,6 +1434,11 @@ public partial class WorldClient
             // hardcode reason 0, the real reason follows in CAST_FAILED) — retract a deferred/
             // stashed form-exit START for this spell before the failure reaches the client.
             CancelFormExitDeferredCast(spellId, "spell_failure");
+
+            // JimsProxy (next-melee slot wedge): the server has dropped this queued swing. Mark the
+            // next-melee slot so a CAST_FAILED that never comes (charm) cannot leave it occupied;
+            // the normal trailing CAST_FAILED still clears it below. See MarkNextMeleeServerFailure.
+            GetSession().GameState.MarkNextMeleeServerFailure(spellId);
         }
 
         // Ranged auto-attack exception (mirrors the SPELL_START allowlist in
@@ -1608,7 +1619,12 @@ public partial class WorldClient
             var activeKey = (casterUnit, spellId);
             foundActiveCastId = GetSession().GameState.TryPairObservedTerminatorCastId(casterUnit, spellId, out var trackedCastId, out failurePairedLiveCast);
             if (foundActiveCastId)
+            {
                 castId = trackedCastId;
+                // JimsProxy (announced heals): see HandleSpellFailedOther. Kronos sends an
+                // observer both packets for one interrupt; this one arrives first.
+                GetSession().HealCommBridge.OnRealSpellEndFromOther(casterUnit, spellId, trackedCastId, completed: false);
+            }
             // JimsProxy: pet AUTO-CAST failure path — same rationale as
             // HandleSpellFailedOther. Without this lookup the synthesized dismiss
             // packets target the deterministic seed and the client ignores them.
@@ -2076,7 +2092,8 @@ public partial class WorldClient
         // so the pet-instant-buff suppression below is unaffected.
         if (!casterIsLocalPlayer && !casterIsLocalPet)
         {
-            GetSession().HealCommBridge.OnRealSpellStartFromOther(spell.Cast.CasterUnit, (uint)spell.Cast.SpellID);
+            GetSession().HealCommBridge.OnRealSpellStartFromOther(spell.Cast.CasterUnit, (uint)spell.Cast.SpellID, spell.Cast.CastTime, spell.Cast.CastID,
+                spell.Cast.SpellXSpellVisualID, spell.Cast.CastFlags, spell.Cast.CastFlagsEx);
         }
 
         // JimsProxy (pet-instant-buff-double-sound): suppress SMSG_SPELL_START for pet
@@ -2370,6 +2387,12 @@ public partial class WorldClient
         if (GetSession().GameState.CurrentPlayerGuid == spell.Cast.CasterUnit)
         {
             GetSession().HealCommBridge.OnLocalPlayerSpellCompleted((uint)spell.Cast.SpellID);
+        }
+        // JimsProxy (announced heals): another player's cast completed. If the bridge is
+        // tracking a heal of theirs, this is where it landed.
+        else if (GetSession().GameState.CurrentPetGuid != spell.Cast.CasterUnit)
+        {
+            GetSession().HealCommBridge.OnRealSpellEndFromOther(spell.Cast.CasterUnit, (uint)spell.Cast.SpellID, spell.Cast.CastID, completed: true);
         }
 
         // JimsProxy (fifo-terminator-symmetry): a FIFO entry with NO started pending cast but a
