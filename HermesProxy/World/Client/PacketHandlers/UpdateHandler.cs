@@ -532,7 +532,12 @@ public partial class WorldClient
                     GetSession().GameState.NeedsFullAuraRefresh.Remove(guid);
                     // JimsProxy (out-of-range-ghost): unit re-created → stop suppressing its movement.
                     GetSession().GameState.ClearRecentlyDestroyedObject(guid);
-                    ReadCreateObjectBlock(packet, guid, updateData, auraUpdate, i);
+                    if (!ReadCreateObjectBlock(packet, guid, updateData, auraUpdate, i))
+                    {
+                        ReportCreateLeftOut(oldGuid, guid, updateData.CreateData.ObjectType, type);
+                        break;
+                    }
+                    NoteTransportKeptWhole(oldGuid, updateData);
                     // JimsProxy (aura re-send after a loading screen): this create lists the
                     // player's auras, so the loading screen it falls in needs no re-send.
                     if (guid == GetSession().GameState.CurrentPlayerGuid)
@@ -574,7 +579,12 @@ public partial class WorldClient
                     GetSession().GameState.NeedsFullAuraRefresh.Remove(guid);
                     // JimsProxy (out-of-range-ghost): unit re-created → stop suppressing its movement.
                     GetSession().GameState.ClearRecentlyDestroyedObject(guid);
-                    ReadCreateObjectBlock(packet, guid, updateData, auraUpdate, i);
+                    if (!ReadCreateObjectBlock(packet, guid, updateData, auraUpdate, i))
+                    {
+                        ReportCreateLeftOut(oldGuid, guid, updateData.CreateData.ObjectType, type);
+                        break;
+                    }
+                    NoteTransportKeptWhole(oldGuid, updateData);
                     // JimsProxy (aura re-send after a loading screen): this create lists the
                     // player's auras, so the loading screen it falls in needs no re-send.
                     if (guid == GetSession().GameState.CurrentPlayerGuid)
@@ -958,12 +968,68 @@ public partial class WorldClient
         }
     }
 
-    private void ReadCreateObjectBlock(WorldPacket packet, WowGuid128 guid, ObjectUpdate updateData, AuraUpdate auraUpdate, object index)
+    // Returns false when the create is left out of the translated packet: its GUID is of a kind the
+    // proxy does not know (it translates to the empty GUID), or the object type the server wrote is
+    // one the update made for that GUID has no section for. Translating it anyway failed on the
+    // first field of the missing section and ended the session (2026-12-04, a vmangos server's
+    // transports with a 0x6000 or 0x8000 high part in the first object update after login). The
+    // block is still read to its end, so the next one starts at the right byte; nothing of it is
+    // stored.
+    private bool ReadCreateObjectBlock(WorldPacket packet, WowGuid128 guid, ObjectUpdate updateData, AuraUpdate auraUpdate, object index)
     {
-        updateData.CreateData.ObjectType = ObjectTypeConverter.Convert((ObjectTypeLegacy)packet.ReadUInt8());
-        GetSession().GameState.StoreOriginalObjectType(guid, updateData.CreateData.ObjectType);
+        ObjectType objectType = ObjectTypeConverter.Convert((ObjectTypeLegacy)packet.ReadUInt8());
+        updateData.CreateData.ObjectType = objectType;
+        if (guid.IsEmpty() || !updateData.HasDataFor(objectType))
+        {
+            ReadMovementUpdateBlock(packet, guid, null, index);
+            ReadValuesUpdateBlock(packet, ref objectType, index, true, null, out _, out _);
+            return false;
+        }
+
+        GetSession().GameState.StoreOriginalObjectType(guid, objectType);
         ReadMovementUpdateBlock(packet, guid, updateData, index);
-        ReadValuesUpdateBlockOnCreate(packet, guid, updateData.CreateData.ObjectType, updateData, auraUpdate, index);
+        ReadValuesUpdateBlockOnCreate(packet, guid, objectType, updateData, auraUpdate, index);
+        return true;
+    }
+
+    // One event per session for each legacy high part and object type left out, with the whole
+    // legacy GUID: one log is then enough to tell what the server sent.
+    private void ReportCreateLeftOut(WowGuid64 legacyGuid, WowGuid128 guid, ObjectType objectType, UpdateTypeLegacy updateType)
+    {
+        uint legacyHigh = (uint)(legacyGuid.Low >> 48);
+        if (!GetSession().GameState.CreatesLeftOutLogged.Add((legacyHigh, objectType)))
+            return;
+
+        Log.Print(LogType.Warn, $"Left out a {objectType} create: legacy GUID 0x{legacyGuid.Low:X16} cannot be used for that object type.");
+        Log.Event("update.create.left_out", new
+        {
+            legacy_guid = $"0x{legacyGuid.Low:X16}",
+            legacy_high = $"0x{legacyHigh:X4}",
+            guid_type = guid.GetHighType().ToString(),
+            object_type = objectType.ToString(),
+            update_type = updateType.ToString(),
+        });
+    }
+
+    // Notes, once per session for each such high part and game object type, a transport whose legacy
+    // GUID is kept whole (WowGuid64.KeepsWholeValue), so a log shows that the translation ran and
+    // on what kind of object.
+    private void NoteTransportKeptWhole(WowGuid64 legacyGuid, ObjectUpdate updateData)
+    {
+        if (!Settings.DebugOutput || !legacyGuid.KeepsWholeValue())
+            return;
+        int gameObjectType = updateData.GameObjectData?.TypeID ?? -1;
+        if (!GetSession().GameState.TransportsKeptWholeLogged.Add(((uint)(legacyGuid.Low >> 48), gameObjectType)))
+            return;
+
+        Log.Event("guid.legacy.transport_kept_whole", new
+        {
+            legacy_guid = $"0x{legacyGuid.Low:X16}",
+            object_type = updateData.CreateData.ObjectType.ToString(),
+            gameobject_type = gameObjectType,
+            entry = updateData.ObjectData.EntryID,
+            has_position = updateData.CreateData.MoveInfo != null,
+        });
     }
 
     public void ReadValuesUpdateBlockOnCreate(WorldPacket packet, WowGuid128 guid, ObjectType type, ObjectUpdate updateData, AuraUpdate auraUpdate, object index)
