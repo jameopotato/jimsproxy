@@ -6,6 +6,7 @@ using HermesProxy.World.Objects;
 using HermesProxy.World.Server.Packets;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using static HermesProxy.World.Server.Packets.MailQueryNextTimeResult;
 
 namespace HermesProxy.World.Client;
@@ -187,16 +188,60 @@ public partial class WorldClient
         }
 
         if (GetSession().GameState.RequestedItemTextIds.Count == 0)
-        {
-            foreach (var mail in result.Mails)
-            {
-                if (mail.ItemTextId != 0)
-                    mail.Body = GetSession().GameState.ItemTexts[mail.ItemTextId];
-            }
-            SendPacketToClient(result);
-        }
+            SendMailList(result);
         else
             GetSession().GameState.PendingMailListPacket = result;
+    }
+
+    // Fills in each mail's body (the fetched text before 3.3) and sends the list to the client.
+    void SendMailList(MailListResult result)
+    {
+        foreach (var mail in result.Mails)
+        {
+            if (mail.ItemTextId != 0)
+                mail.Body = GetSession().GameState.ItemTexts[mail.ItemTextId]!;
+            mail.Body = AuctionInvoiceBodyForClient(mail.SenderType, mail.Subject, mail.Body,
+                guid => guid.To128(GetSession().GameState));
+        }
+        SendPacketToClient(result);
+    }
+
+    // The body of an auction house invoice mail names the other player and the sums. 1.12 servers
+    // (vmangos, Kronos) write the player as a GUID low in hex, right-aligned to 16 characters with
+    // spaces, then ":bid:buyout" (won) or ":bid:buyout:deposit:cut" (sold). The modern client wants
+    // the player at the start of the body in its own GUID text form, "Player-<realm>-<counter>", as
+    // TrinityCore writes it (AuctionHouseMgr::BuildAuction*MailBody). Given the legacy text, the
+    // invoice showed no buyer or seller name (#589). Only the player is rewritten; the sums keep the order
+    // and form they arrive in. A player missing from the record (GUID 0) becomes the null GUID text.
+    internal static string AuctionInvoiceBodyForClient(MailType senderType, string subject, string body,
+        Func<WowGuid64, WowGuid128> toModern)
+    {
+        if (senderType != MailType.Auction || !IsAuctionInvoiceSubject(subject))
+            return body;
+
+        int colon = body.IndexOf(':');
+        if (colon <= 0 || !ulong.TryParse(body.AsSpan(0, colon).Trim(), NumberStyles.AllowHexSpecifier,
+                CultureInfo.InvariantCulture, out ulong legacyGuid))
+            return body;
+
+        if (legacyGuid == 0)
+            return string.Concat("0000000000000000", body.AsSpan(colon));
+
+        WowGuid128 player = toModern(new WowGuid64(legacyGuid));
+        if (player.GetHighType() != HighGuidType.Player)
+            return body;
+
+        return string.Concat(player.ToClientGuidString(), body.AsSpan(colon));
+    }
+
+    // Auction mail subjects are "<item>:<suffix>:<kind>". The kinds with an invoice in the body:
+    // won (1), sold (2), sale pending (6).
+    static bool IsAuctionInvoiceSubject(string subject)
+    {
+        var fields = subject.Split(':');
+        return fields.Length >= 3
+            && int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out int kind)
+            && kind is 1 or 2 or 6;
     }
 
     [PacketHandler(Opcode.SMSG_QUERY_ITEM_TEXT_RESPONSE)]
@@ -215,15 +260,7 @@ public partial class WorldClient
 
         if (GetSession().GameState.PendingMailListPacket != null &&
             GetSession().GameState.RequestedItemTextIds.Count == 0)
-        {
-            MailListResult result = GetSession().GameState.PendingMailListPacket!;
-            foreach (var mail in result.Mails)
-            {
-                if (mail.ItemTextId != 0)
-                    mail.Body = GetSession().GameState.ItemTexts[mail.ItemTextId]!;
-            }
-            SendPacketToClient(result);
-        }
+            SendMailList(GetSession().GameState.PendingMailListPacket!);
     }
 
     MailAttachedItem ReadMailItem(WorldPacket packet)

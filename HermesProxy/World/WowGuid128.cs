@@ -20,7 +20,7 @@ public readonly record struct WowGuid128(ulong Low, ulong High)
     {
         HighGuidType.Player => Create(HighGuidType703.Player, guid.GetCounter()),
         HighGuidType.Item => Create(HighGuidType703.Item, guid.GetCounter()),
-        HighGuidType.Transport or HighGuidType.MOTransport => TransportCreate(guid.GetCounter(), guid.GetEntry()),
+        HighGuidType.Transport or HighGuidType.MOTransport => TransportCreate(guid.GetCounter(), guid.GetEntry(), guid.KeepsWholeValue() ? guid.Low : 0),
         HighGuidType.RaidGroup => Create(HighGuidType703.RaidGroup, guid.GetCounter()),
         HighGuidType.GameObject => Create(HighGuidType703.GameObject, gamestate.GetObjectSpawnCounter(guid), guid.GetEntry(), guid.GetCounter()),
         HighGuidType.Creature => Create(HighGuidType703.Creature, gamestate.GetObjectSpawnCounter(guid), guid.GetEntry(), guid.GetCounter()),
@@ -97,9 +97,11 @@ public readonly record struct WowGuid128(ulong Low, ulong High)
     // Counter must be masked to 20 bits — overflow corrupts the type field and the
     // modern client disconnects on the malformed GUID. Fixes elevator/zeppelin/tram DCs
     // (upstream #121, #187, #190). Confirmed trigger: Gnomeregan elevator on Kronos.
-    static WowGuid128 TransportCreate(ulong counter, uint entry)
+    // The low half is zero, except for a transport whose legacy GUID is kept whole
+    // (WowGuid64.KeepsWholeValue): it holds that legacy GUID.
+    static WowGuid128 TransportCreate(ulong counter, uint entry, ulong legacyGuid = 0)
     {
-        return new WowGuid128(0, (ulong)HighGuidType703.Transport << 58 | ((counter & 0xFFFFF) << 38) | entry);
+        return new WowGuid128(legacyGuid, (ulong)HighGuidType703.Transport << 58 | ((counter & 0xFFFFF) << 38) | entry);
     }
 
     static WowGuid128 RealmSpecificCreate(HighGuidType703 type, ulong counter)

@@ -97,6 +97,20 @@ public class ObjectUpdate
     public DynamicObjectData DynamicObjectData = null!;
     public CorpseData CorpseData = null!;
 
+    // Whether this update holds the section a legacy object of the given type fills. The sections
+    // are made from the kind of GUID, while a legacy create names its own object type; the two
+    // agree for every GUID the proxy knows.
+    public bool HasDataFor(ObjectType objectType) => objectType switch
+    {
+        ObjectType.Item or ObjectType.Container => ItemData != null,
+        ObjectType.Unit => UnitData != null,
+        ObjectType.Player or ObjectType.ActivePlayer => PlayerData != null,
+        ObjectType.GameObject => GameObjectData != null,
+        ObjectType.DynamicObject => DynamicObjectData != null,
+        ObjectType.Corpse => CorpseData != null,
+        _ => true,
+    };
+
     public void InitializePlaceholders()
     {
         if (CreateData == null)
