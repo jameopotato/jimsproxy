@@ -233,6 +233,7 @@ public partial class WorldClient
             FlushWorldEntryCeremony("disconnect");
 
         StopKeepAliveTimer();
+        StopReadyCheckTimer(); // JimsProxy (#586)
 
         if (!IsConnected())
             return;
