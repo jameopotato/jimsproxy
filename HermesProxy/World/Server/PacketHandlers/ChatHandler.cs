@@ -612,14 +612,14 @@ public partial class WorldSocket
         }
     }
 
-    // Ready check sideband (#588, JimsPlus "Ready Check" page): "SHARE	1|0" passes the answers
+    // Ready check sideband (#588, JimsPlus "Ready Check" page): "SHARE\t1|0" passes the answers
     // this player receives as raid leader on to the other proxies in the raid. On by default;
     // JimsPlus sends it at every loading screen.
     private void HandleReadyCheckSideband(string args)
     {
         if (args == null) return;
 
-        int tab = args.IndexOf('	');
+        int tab = args.IndexOf('\t');
         string verb = (tab >= 0 ? args.Substring(0, tab) : args).Trim().ToUpperInvariant();
         string rest = tab >= 0 ? args.Substring(tab + 1).Trim() : string.Empty;
         if (rest != "0" && rest != "1")
