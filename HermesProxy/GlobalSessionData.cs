@@ -1212,6 +1212,9 @@ public sealed class GameSessionData
     private uint _lastPingSerial;
     private double _smoothedRttMs;
     private int _rttSampleCount;
+    // JimsProxy (#418): last raw round trip, unfiltered, reported as the latency field of the keepalive CMSG_PING
+    // (a native client reports its measured latency there; the server reads it). -1 = no sample yet.
+    private long _lastRawRttMs = -1;
 
     //MIRASU - Tracks the unique CastID assigned to in-flight non-player casts so SPELL_GO and
     //MIRASU   SPELL_FAILED_OTHER can reference the same cast the SPELL_START introduced.
@@ -3428,6 +3431,7 @@ public sealed class GameSessionData
             if (serial != _lastPingSerial || _lastPingSendTickMs == 0) return;
             long rttMs = Environment.TickCount64 - _lastPingSendTickMs;
             _lastPingSendTickMs = 0;
+            _lastRawRttMs = rttMs;   // before the outlier filter: the reported latency must include high values
             if (rttMs > 300)
             {
                 Log.Event("rtt.sample.rejected", new { serial, raw_ms = rttMs, reason = "outlier_above_300ms" });
@@ -3450,12 +3454,38 @@ public sealed class GameSessionData
         }
     }
 
+    /// <summary>
+    /// JimsProxy (#418): the latency to put in the keepalive CMSG_PING, see <see cref="LatencyForPing"/>.
+    /// </summary>
+    public uint GetPingLatencyMs()
+    {
+        lock (_rttLock)
+        {
+            return LatencyForPing(_lastRawRttMs);
+        }
+    }
+
+    /// <summary>
+    /// JimsProxy (#418): CMSG_PING's latency field is what the server takes as the player's latency. A native client
+    /// reports its own measured round trip there. The proxy answers the 1.14 client's pings locally, so the client's
+    /// own value is near zero and useless; the proxy's measured round trip to the server stands in for it. The server
+    /// reads the field (vmangos: the aim point of a Charge at a moving player, the movement-anticheat reject window),
+    /// so the keepalive used to report 0. Returns 0 until the first round trip is measured.
+    /// </summary>
+    internal static uint LatencyForPing(long lastRawRttMs)
+    {
+        if (lastRawRttMs < 0)
+            return 0;
+        return (uint)Math.Min(lastRawRttMs, 60_000);
+    }
+
     public void ResetRttSmoothing()
     {
         lock (_rttLock)
         {
             _smoothedRttMs = 0;
             _rttSampleCount = 0;
+            _lastRawRttMs = -1;
             _lastPingSendTickMs = 0;
             _lastPingSerial = 0;
             Log.Event("rtt.smoothing.reset", new { });
