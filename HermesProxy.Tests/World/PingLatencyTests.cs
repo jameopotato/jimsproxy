@@ -1,3 +1,4 @@
+using System.Threading;
 using HermesProxy;
 using Xunit;
 
@@ -37,5 +38,21 @@ public class PingLatencyTests
     public void AbsurdValuesAreCapped()
     {
         Assert.Equal(60_000u, GameSessionData.LatencyForPing(5_000_000));
+    }
+
+    // Through the real ping and pong recording: a round trip above 300 ms is reported in the next ping, while the
+    // spell timing still leaves it out as an outlier. Recorded after that filter, the next ping would carry 0.
+    [Fact]
+    public void ARoundTripAbove300Ms_IsReportedInTheNextPing()
+    {
+        var state = GameSessionData.CreateForTesting();
+        Assert.Equal(0u, state.GetPingLatencyMs());
+
+        state.RecordPingSent(0x80000001);
+        Thread.Sleep(400);
+        state.RecordPongReceived(0x80000001);
+
+        Assert.InRange(state.GetPingLatencyMs(), 301u, 10_000u);
+        Assert.Equal(0, state.GetSmoothedRttMs());
     }
 }
