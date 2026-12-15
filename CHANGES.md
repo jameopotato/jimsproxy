@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-14 — Name the mail in the item text query so current vmangos answers it (#581)
+
+**Issue:** On Stonetavern a mailbox holding any mail with body text showed no mail at all (player report). Before 3.3 a mail's body is item text: the proxy asks for each text it has not cached with CMSG_ITEM_TEXT_QUERY and holds the mail list until every text has arrived (`HandleMailListResult`, `HandleQueryItemTextResponse`). It sent the query as text id, mail id, 0. vmangos bc76110 (2026-12-04, "Verify client has access to item texts queried") reads the last eight bytes as a GUID and answers only for a mail GUID (high part 0x7000, `HIGHGUID_MAIL`, counter = a mail of the player with that text id), an empty GUID, or an item the player holds. Otherwise it logs a cheat attempt and sends nothing. The proxy's GUID was none of those, so the list was never sent. Auction house invoice mails carry body text too, so a single one of those was enough.
+
+**Change:** `World/Client/PacketHandlers/MailHandler.cs`: `BuildMailTextQuery` writes the text id and then the mail GUID, `0x7000 << 48 | mail id`, which vmangos's `HIGHGUID_MAIL` comment gives as the form the 1.12 client uses in this packet. Under ServerType Kronos the query keeps the bytes it has always had. Servers from before bc76110 ignore the field.
+
+**Verification:** `MailTextQueryGuidTests` (3): under Generic the GUID has high part 0x7000 and the mail id in the low half, also for a mail id with the top bit set; under Kronos the 12 bytes equal the old query. The two Generic tests fail with the old bytes. Full suite: 1559 passed. Kronos PTR (2026-12-13, test build of this branch with #590's branch and #583): the auction mail texts were fetched and the mailbox listed them, so the unchanged Kronos path still works. Not yet checked in game on Stonetavern; the mail GUID was checked against the vmangos source (`WorldSession::HandleItemTextQuery`, `ObjectGuid::IsMail`, `ObjectGuid::GetCounter`).
+
 ## 2026-12-13 — Show the buyer and seller on auction house invoice mails (#589)
 
 **Issue:** Reported by a player on the 1.14 client and confirmed on Kronos and on Stonetavern: a "sold" auction house mail showed no buyer and a "won" mail no seller. A 1.12 server writes the other player into the body of the invoice mail as the player's GUID low in hex, right-aligned to 16 characters with spaces, then the sums: `            eb10:84:84` for a won mail (seller, bid, buyout), and bid, buyout, deposit and cut for a sold one (vmangos `AuctionHouseMgr::SendAuctionWonMail` / `SendAuctionSuccessfulMail`; every won and sold mail in our Kronos captures has the same form). The proxy passed that text through unchanged. Modern clients get the player there in their own GUID text form, `Player-<realm>-<counter>`, as TrinityCore writes it (`AuctionHouseMgr::BuildAuctionWonMailBody` / `BuildAuctionSoldMailBody`).
