@@ -344,9 +344,11 @@ public partial class WorldSocket : SocketBase, BnetServices.INetwork
                 // Modern client pings two TCP sockets (Realm + Instance) ~every 30s; both
                 // arrive here within 1ms of each other (visible as paired path:inline events
                 // in JSONL bundles). The proxy's own keepalive timer suffices to keep the
-                // legacy connection alive — never forward client pings to legacy. We sacrifice
-                // forwarding the client's measured-latency value to legacy (purely cosmetic
-                // for the friends-list latency icon) and gain a kick-free session.
+                // legacy connection alive — never forward client pings to legacy. The client's
+                // own latency value was never useful anyway: it measures its pings against this
+                // proxy, which answers them locally, so it is near zero. The keepalive reports the
+                // proxy's measured round trip to the server instead (#418, see
+                // GameSessionData.GetPingLatencyMs); the server reads that value.
                 HandlePing(ping);
                 break;
             case Opcode.CMSG_AUTH_SESSION:

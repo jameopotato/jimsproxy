@@ -1317,7 +1317,8 @@ public partial class WorldClient
         }
 
         uint serial = Interlocked.Increment(ref _keepAlivePingSerial);
-        SendPing(serial | 0x80000000, 0);
+        // JimsProxy (#418): report the measured round trip, as a native client does; see GetPingLatencyMs.
+        SendPing(serial | 0x80000000, GetSession().GameState?.GetPingLatencyMs() ?? 0);
     }
 
     private void SendRttProbes()
