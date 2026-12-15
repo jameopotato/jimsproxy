@@ -148,8 +148,10 @@ public class ReadyCheckEndTests
         h.StartCheck();
         h.ServerAnswer(MemberA, ready: true);
 
+        // The other member answers the second check: an answer left over from the first one
+        // would make two and end it.
         h.StartCheck();
-        h.ServerAnswer(MemberA, ready: true);
+        h.ServerAnswer(MemberB, ready: true);
 
         Assert.Empty(h.Of<ReadyCheckCompleted>());
     }
