@@ -13,6 +13,17 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Two proxy-internal fixes: the last-played character file, and a clock that followed the PC's date and time
+
+**Issue:** (1) The proxy saves the last character played as `realm,name,guid,lastLogin` and read it back with the last two fields swapped, so its answer to the client's "last character played" request at login carried the login time as the character's id and the id as the time. The realm and the name were read correctly, which is why the client still went straight to the right realm. No visible effect is known. A file that did not parse threw inside that login request. (2) `Time.GetMSTime()`, the "milliseconds since start" stamped into spell packets as the cast time and used for auto shot timing and for the window that drops a duplicate failure packet, was the difference of two readings of the PC's date and time. A step of that clock during a session (a time sync, a manual change) shifted every later value. Nobody has reported either.
+
+**Change:**
+- `World/Server/AccountDataManager.cs`: `ParseLastSelectedCharacter` reads the fields in the order they are written and returns no entry for anything unreadable; an empty file (the state after the entry is invalidated) no longer logs an error.
+- `Framework/Util/Time.cs`: `GetMSTime()` counts on the system's steady tick (`Environment.TickCount64` from `ApplicationStartTickCount`). The value means what it did: milliseconds since the proxy started.
+- Neither depends on the server: both are the proxy's own bookkeeping, the same under Kronos and Generic.
+
+**Verification:** `LastSelectedCharacterFileTests` (8): the fields are read in the written order; a save through the real file reads back what was saved (both fail with the old order); six unreadable forms give no entry. `SteadyClockTests` (1) pins the source of the count; a test cannot step the PC's clock. Not checked in game: nothing here is visible to a player as far as is known.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.
