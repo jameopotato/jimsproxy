@@ -123,18 +123,65 @@ public class CombatLogPacketTests
         Assert.False(wire.CanRead());
     }
 
-    // SMSG_SPELLORDAMAGE_IMMUNE: [caster][target][spell][log format]. 21 bytes.
+    // SMSG_SPELLORDAMAGE_IMMUNE: [caster][target][spell][one more byte]. 21 bytes.
     [Fact]
     public void SpellOrDamageImmune_ParsesCasterVictimSpell()
     {
         var packet = Legacy(Opcode.SMSG_SPELL_OR_DAMAGE_IMMUNE, U64(Warrior), U64(Mob), U32(1833), new byte[] { 0 });
 
-        var immune = WorldClient.ParseSpellOrDamageImmune(packet, Session());
+        var immune = WorldClient.ParseSpellOrDamageImmune(packet, Session(), global::Framework.ServerFork.Kronos);
 
         AssertWarrior(immune.CasterGUID);
         AssertCreature(immune.VictimGUID);
         Assert.Equal(1833u, immune.SpellID);
         Assert.False(immune.IsPeriodic);
+    }
+
+    // The last byte is vmangos's isPeriodic (a periodic effect ticked on the immune target). Under
+    // ServerType Generic it is passed on as the 1.14 periodic flag. What Kronos sends there is not
+    // known, so under Kronos the flag stays off whatever the byte is.
+    [Theory]
+    [InlineData(global::Framework.ServerFork.Generic, 1, true)]
+    [InlineData(global::Framework.ServerFork.Generic, 0, false)]
+    [InlineData(global::Framework.ServerFork.Kronos, 1, false)]
+    [InlineData(global::Framework.ServerFork.Kronos, 0, false)]
+    public void SpellOrDamageImmune_PeriodicFlag_FollowsTheLastByteOnGenericOnly(global::Framework.ServerFork serverType, byte lastByte, bool periodic)
+    {
+        var packet = Legacy(Opcode.SMSG_SPELL_OR_DAMAGE_IMMUNE, U64(Warrior), U64(Mob), U32(172), new byte[] { lastByte });
+
+        var immune = WorldClient.ParseSpellOrDamageImmune(packet, Session(), serverType);
+
+        Assert.Equal(periodic, immune.IsPeriodic);
+        Assert.Equal(172u, immune.SpellID);
+    }
+
+    // A server that leaves the byte out is still read.
+    [Fact]
+    public void SpellOrDamageImmune_WithoutTheLastByte_IsNotPeriodic()
+    {
+        var packet = Legacy(Opcode.SMSG_SPELL_OR_DAMAGE_IMMUNE, U64(Warrior), U64(Mob), U32(172));
+
+        var immune = WorldClient.ParseSpellOrDamageImmune(packet, Session(), global::Framework.ServerFork.Generic);
+
+        Assert.False(immune.IsPeriodic);
+    }
+
+    [Fact]
+    public void SpellOrDamageImmune_WritesThePeriodicFlag()
+    {
+        var immune = new SpellOrDamageImmune();
+        immune.CasterGUID = WowGuid128.Create(HighGuidType703.Player, Warrior);
+        immune.VictimGUID = WowGuid128.Create(HighGuidType703.Creature, 0, 1234, 56);
+        immune.SpellID = 172;
+        immune.IsPeriodic = true;
+
+        immune.WritePacketData();
+        var wire = new WorldPacket(immune.GetOpcode(), immune.GetData()!);
+
+        wire.ReadPackedGuid128();
+        wire.ReadPackedGuid128();
+        Assert.Equal(172u, wire.ReadUInt32());
+        Assert.True(wire.ReadBit()); // IsPeriodic
     }
 
     [Fact]
