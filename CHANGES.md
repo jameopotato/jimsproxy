@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — A character that has not logged in yet shows as level 1 on vmangos
+
+**Issue:** Seen on a vmangos realm: a newly created character was listed as "Level 0" on the 1.14 character screen until its first login. Since vmangos a16dd8a5e (2026-11-14, "Player: List characters that never entered the world at level 0") the server sends level 0 for such a character; the 1.12 client shows that as level 1. The proxy passed the 0 on.
+
+**Change:** `World/Client/PacketHandlers/CharacterHandler.cs` (`HandleEnumCharactersResult`, `CharacterListLevel`): under ServerType Generic a level of 0 on the character list becomes 1. The player cache and the account character list take their level from the same read, so they follow. The list's own first-login flag is unchanged. Generic servers only: Kronos sends the real level and keeps what it sends.
+
+**Verification:** `CharacterListLevelTests` (5), through the real character list handler: under Generic 0 becomes 1 (this case fails without the change) and 1 and 60 are unchanged; under Kronos 0 and 60 are passed on as sent. Not checked in game yet: create a character on a vmangos realm and read its level before entering the world.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.
