@@ -171,6 +171,22 @@ public sealed class MovementInfo
             info.SplineElevation = packet.ReadFloat();
     }
 
+    // A direction key pressed in the air: the 1.14 client sends the start packet with the
+    // direction only marked as pending (PendingForward, PendingBackward, PendingStrafeLeft,
+    // PendingStrafeRight) and applies it when it lands. 1.12 flags have no pending bits, so the
+    // server got MSG_MOVE_START_STRAFE_RIGHT without STRAFE_RIGHT. A 1.12 client reports the
+    // direction itself, and vmangos's movement anticheat takes a start without its own flag for a
+    // cheat (MovementAnticheat::CheckMoveStart, BadMoveStart: kick at the first one on the default
+    // settings when the anticheat is on). So towards a vmangos server the pending directions go
+    // out as the directions. Kronos accepts and relays the packets as they are and keeps them.
+    // The pending bits sit 15 bits above the direction bits.
+    internal static MovementFlagModern PendingDirectionsAsDirections(MovementFlagModern flags)
+    {
+        const MovementFlagModern pendingDirections = MovementFlagModern.PendingForward | MovementFlagModern.PendingBackward
+            | MovementFlagModern.PendingStrafeLeft | MovementFlagModern.PendingStrafeRight;
+        return flags | (MovementFlagModern)((uint)(flags & pendingDirections) >> 15);
+    }
+
     public void WriteMovementInfoLegacy(WorldPacket data)
     {
         MovementInfo info = this;
@@ -181,7 +197,12 @@ public sealed class MovementInfo
         else if (LegacyVersion.AddedInVersion(ClientVersionBuild.V2_0_1_6180))
             flags = (uint)(((MovementFlagModern)info.Flags).CastFlags<MovementFlagTBC>());
         else
-            flags = (uint)(((MovementFlagModern)info.Flags).CastFlags<MovementFlagVanilla>());
+        {
+            var modern = (MovementFlagModern)info.Flags;
+            if (Framework.Settings.ServerType != Framework.ServerFork.Kronos)
+                modern = PendingDirectionsAsDirections(modern);
+            flags = (uint)modern.CastFlags<MovementFlagVanilla>();
+        }
 
         if (info.TransportGuid != default)
         {
