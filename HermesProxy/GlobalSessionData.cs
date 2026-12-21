@@ -4829,6 +4829,25 @@ public class GlobalSessionData
     public volatile bool WorldClientNeedsRecreateOnNextLogin;
     public volatile bool IsInCharacterSelect;
     public SniffFile ModernSniff = null!;
+    // JimsProxy (server-side packet log): the proxy <-> 1.12 server leg, written by WorldClient
+    // under the same PacketsLog setting as ModernSniff. The lock only guards creating and
+    // retiring the file (the receive loop and any sender can both be first). It is static so
+    // it exists even for a session object built without running field initializers (tests).
+    public SniffFile LegacySniff = null!;
+    public static readonly System.Threading.Lock LegacySniffLock = new();
+
+    // Ends the current server-side capture file. The next server-side packet starts a new one,
+    // the way a new client-side file starts after ModernSniff is closed.
+    public void CloseLegacySniff()
+    {
+        SniffFile? sniff;
+        lock (LegacySniffLock)
+        {
+            sniff = LegacySniff;
+            LegacySniff = null!;
+        }
+        sniff?.CloseFile();
+    }
 
     public Dictionary<string, WowGuid128> GuildsByName = [];
     public Dictionary<uint, List<string>> GuildRanks = [];
@@ -5640,6 +5659,7 @@ public class GlobalSessionData
             ModernSniff.CloseFile();
             ModernSniff = null!;
         }
+        CloseLegacySniff();
         if (AuthClient != null)
         {
             AuthClient.Disconnect();

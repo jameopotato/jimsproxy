@@ -379,6 +379,7 @@ public partial class WorldSocket : SocketBase, BnetServices.INetwork
                     GetSession().ModernSniff!.CloseFile();
                     GetSession().ModernSniff = null!;
                 }
+                GetSession().CloseLegacySniff();
 
                 break;
             case Opcode.CMSG_ENABLE_NAGLE:

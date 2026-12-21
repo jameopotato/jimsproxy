@@ -21,7 +21,18 @@ public sealed class SniffFile
 
         _fileWriter = new BinaryWriter(File.Open(path, FileMode.Create));
         _gameVersion = build;
+        FilePath = path;
     }
+
+    // Where this capture is being written (null for the stream test seam).
+    internal string? FilePath { get; }
+    // Test seam: write to a caller-supplied stream instead of a file under PacketsLog.
+    internal SniffFile(Stream stream, ushort build)
+    {
+        _fileWriter = new BinaryWriter(stream);
+        _gameVersion = build;
+    }
+
     BinaryWriter _fileWriter;
     ushort _gameVersion;
     readonly Lock _lock = new();
@@ -75,6 +86,35 @@ public sealed class SniffFile
                 _fileWriter.Write(opcode2);
                 _fileWriter.Write(data);
             }
+        }
+    }
+
+    // JimsProxy (server-side packet log): one record of the proxy <-> 1.12 server leg, in the same
+    // container as the client-side file so the same tools read both. The record header (direction,
+    // unix time, tick, size) is the one WritePacket writes; only the payload differs:
+    //   to the server:   size = body + 4, then the opcode as 4 bytes, then the body
+    //   from the server: size = data,     and data already begins with the 2-byte opcode
+    public void WriteServerSidePacket(uint opcode, bool toServer, ReadOnlySpan<byte> data)
+    {
+        lock (_lock)
+        {
+            // Same rule as WritePacket: after CloseFile there is nothing to write to.
+            if (_fileWriter == null) return;
+
+            _fileWriter.Write(toServer ? (byte)0x0 : (byte)0xff);
+            _fileWriter.Write((uint)Time.UnixTime);
+            _fileWriter.Write(Environment.TickCount);
+
+            if (toServer)
+            {
+                _fileWriter.Write((uint)(data.Length + sizeof(uint)));
+                _fileWriter.Write(opcode);
+            }
+            else
+            {
+                _fileWriter.Write((uint)data.Length);
+            }
+            _fileWriter.Write(data);
         }
     }
 

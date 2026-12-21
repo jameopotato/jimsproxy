@@ -428,6 +428,92 @@ public partial class WorldClient
         }
     }
 
+    // JimsProxy (server-side packet log): with packet logging on, every packet of the proxy <->
+    // 1.12 server leg is written to PacketsLog\legacy_<server build>_<time>.pkt exactly as sent
+    // and received, before any translation. It is the same setting as the client-side file
+    // (PacketsLog); there is no second switch. Until now only the client side was recorded, so
+    // "what did the server put in that byte" could not be answered from a session once the
+    // proxy dropped or rewrote the byte.
+    // A capture problem (full disk, folder not writable) must never end a session: this never
+    // throws, reports the first failure once, and stops trying for this connection.
+    bool _serverSideLogFailed;
+    // Test seam: lets one client log without flipping the process-wide setting under other tests.
+    internal bool? PacketsLogOverrideForTest;
+    private void LogServerSidePacket(uint opcode, bool toServer, ReadOnlySpan<byte> data)
+    {
+        if (!(PacketsLogOverrideForTest ?? Framework.Settings.PacketsLog) || _serverSideLogFailed)
+            return;
+
+        var session = GetSession();
+        if (session == null)
+            return;
+
+        try
+        {
+            SniffFile? sniff = session.LegacySniff;
+            if (sniff == null)
+            {
+                lock (GlobalSessionData.LegacySniffLock)
+                {
+                    sniff = session.LegacySniff;
+                    if (sniff == null)
+                    {
+                        sniff = new SniffFile("legacy", (ushort)LegacyVersion.BuildInt);
+                        sniff.WriteHeader();
+                        session.LegacySniff = sniff;
+                    }
+                }
+            }
+            sniff.WriteServerSidePacket(opcode, toServer, data);
+        }
+        catch (Exception ex)
+        {
+            _serverSideLogFailed = true;
+            Log.Event("packetlog.server_side.failed", new
+            {
+                exception_type = ex.GetType().Name,
+                message = ex.Message,
+            });
+        }
+    }
+
+    // JimsProxy (server-side packet log): the one server packet whose handler threw, saved alone
+    // to PacketsLog\legacy_error_<server build>_<time>.pkt, whether or not packet logging is on.
+    // A handler failure ends the world connection, and until now the report named only the
+    // opcode; the bytes are what a fix needs. The count is for the whole run, so a failure that
+    // repeats on every reconnect cannot fill the folder. Never throws.
+    internal const int MaxFailedPacketsSaved = 20;
+    static int _failedPacketsSaved;
+    internal static void ResetFailedPacketsSavedForTest() => Interlocked.Exchange(ref _failedPacketsSaved, 0);
+    internal static string? SaveFailedServerPacket(ReadOnlySpan<byte> data)
+    {
+        if (Interlocked.Increment(ref _failedPacketsSaved) > MaxFailedPacketsSaved)
+            return null;
+
+        try
+        {
+            var dump = new SniffFile("legacy_error", (ushort)LegacyVersion.BuildInt);
+            dump.WriteHeader();
+            dump.WriteServerSidePacket(0, false, data);
+            dump.CloseFile();
+            Log.Event("packetlog.failed_packet.saved", new
+            {
+                file = dump.FilePath,
+                size = data.Length,
+            });
+            return dump.FilePath;
+        }
+        catch (Exception ex)
+        {
+            Log.Event("packetlog.failed_packet.save_failed", new
+            {
+                exception_type = ex.GetType().Name,
+                message = ex.Message,
+            });
+            return null;
+        }
+    }
+
     private async Task ReceiveLoop()
     {
         try
@@ -464,9 +550,21 @@ public partial class WorldClient
                     return;
                 }
 
+                // Recorded before it is handled, so a packet whose handler fails is the last
+                // server-side record in the file. buffer = the 2-byte opcode, then the body.
+                LogServerSidePacket(0, false, buffer);
+
                 WorldPacket packet = new WorldPacket(buffer);
                 packet.SetReceiveTime(Environment.TickCount);
-                HandlePacket(packet);
+                try
+                {
+                    HandlePacket(packet);
+                }
+                catch
+                {
+                    SaveFailedServerPacket(buffer);
+                    throw;
+                }
                 FlushPreemptAttackStopAtDrain();
                 FlushHeldChannelZeroUpdateAtDrain();
             }
@@ -571,6 +669,9 @@ public partial class WorldClient
 
                 _writeAttempts++;
                 _clientSocket.Send(buffer.GetData(), SocketFlags.None);
+
+                // Recorded only once it is on the wire, body exactly as sent (the opcode is in the header).
+                LogServerSidePacket(header.Opcode, true, packet.GetData().AsSpan(0, (int)packet.GetSize()));
             }
             catch (Exception ex)
             {

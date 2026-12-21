@@ -13,6 +13,20 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Packet logging also records the server side
+
+**Issue:** With `PacketsLog` on, the proxy wrote only the packets it exchanges with the game client (`PacketsLog/modern_*.pkt`). What the 1.12 server sent, and what the proxy sent it, was not recorded, so "what did the server put in that byte" could not be answered from a session once the proxy had dropped or rewritten the byte. And when a server packet made a handler fail, the log named the opcode but the bytes were gone.
+
+**Change:**
+- `World/SniffFile.cs`: `WriteServerSidePacket` writes a record of the proxy and server leg in the same container as the client-side file, so the same tools read both.
+- `World/Client/WorldClient.cs`: with `PacketsLog` on, every packet received from the server (before it is handled) and every packet sent to it (once it is on the wire) goes to `PacketsLog/legacy_<server build>_<time>.pkt` (`LogServerSidePacket`). It is the same setting as the client-side file; there is no new one. A capture problem never ends a session: the first failure is logged once (`packetlog.server_side.failed`) and capture stops for that connection.
+- A server packet whose handler throws is also saved alone as `PacketsLog/legacy_error_<server build>_<time>.pkt`, whatever the setting, at most 20 per run (`SaveFailedServerPacket`, event `packetlog.failed_packet.saved`).
+- `GlobalSessionData.cs`, `World/Server/WorldSocket.cs`: the server-side file is closed where the client-side one is.
+- `HermesProxy.config`, `docs/configuration.md`, `docs/MANUAL-INSTALL.md`: the two files, that packet logging is not meant for regular play, and that the server-side file holds the account name (the login packet carries it; never the password).
+- Both protocols. Nothing sent to the client or to the server changes.
+
+**Verification:** `ServerSidePacketLogTests` (5): the record layout; a write after the file is closed is dropped; with logging off a send creates no file; with logging on a send through the real send path is recorded with its opcode and body; a failed packet is saved alone and the count for the run is capped. Field, 2026-12-21, Stonetavern, two sessions: both server-side files read end to end (1,435 and 1,032 records, both directions), and were 10 to 15 percent of the size of the client-side files.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.

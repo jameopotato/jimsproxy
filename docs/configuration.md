@@ -62,7 +62,7 @@ A second instance on the same machine needs its own port set, for example
 |---|---|:---:|---|
 | `StructuredLog` | `true` | ✅ | JSONL diagnostic log per session in `Logs/`. Needed for bug reports. |
 | `DebugOutput` | `false` | ✅ | Extra console and log detail, for reproducing a problem. |
-| `PacketsLog` | `false` | ✅ | Full packet capture per session in `PacketsLog/`; large. Enable only for a requested capture. The built-in default is `true`: removing the key enables captures. |
+| `PacketsLog` | `false` | ✅ | Full packet capture per session in `PacketsLog/`, two files: `modern_*.pkt` (proxy and game client) and `legacy_*.pkt` (proxy and server); large, and not meant for regular play. Enable only for a requested capture. The server-side file holds the account name (never the password). The built-in default is `true`: removing the key enables captures. |
 | `VerboseLog` | `false` | ✅ | Per-packet console output; very high volume. |
 | `SpanStatsLog` | `false` | ❌ | Developer log category `SpanStats`. |
 
