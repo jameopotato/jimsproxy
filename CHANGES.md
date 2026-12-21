@@ -13,6 +13,19 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — The healing value counts the enchants on your gear (#580)
+
+**Issue:** Reported by a player on Kronos: with a healing enchant on the weapon, the healing value the 1.14 client shows (read through a character stats addon) did not include the enchant, while the 1.12 client counts it. A 1.12 server has no field for the healing value, so the proxy works it out from the player's gear and auras. It counted each item's own equip effects, the visible auras and the set bonuses (#571), but not the enchants on the items: the server applies an enchant as a passive aura with no visible slot, and no item template lists it.
+
+**Change:**
+- `CSV/ItemEnchantSpells1.csv` (new): enchant id to the spells that enchant applies while the item is worn, from the 1.12.1 client's SpellItemEnchantment data (1,390 rows, 1,325 enchants).
+- `World/GameData.cs`: the table is loaded (`LoadItemEnchantSpells`), and `ComputeEquipmentSpellStats` adds the healing and spell damage effects of the enchants on the equipped items. A spell that also shows as an aura is counted once.
+- `GlobalSessionData.cs` (`GetEquippedItemEnchantIds`): the permanent and the temporary enchant of each equipped item come from the player's visible item fields, and the enchants behind a random property ("of Healing") from the item object's remaining enchantment slots.
+- So besides the weapon enchant of the report this also counts armour enchants, oils and stones, and random properties. The weapon spell power enchant adds its 30 to healing as well, as its 1.12 tooltip says. Spell damage per school is still only filled where the server sent no value.
+- Both protocols: it is the proxy's own computation from 1.12 fields.
+
+**Verification:** `EquippedEnchantStatsTests` (8): the weapon healing enchant is counted; several enchants add up; the spell power enchant counts for healing and every magic school (these three fail without the change); a spell that is also a visible aura is counted once; no enchants changes nothing; an unknown enchant adds nothing; the enchant ids are read from the visible item fields and the item objects; the shipped table has the known rows. Not checked in game yet: the healing value with and without the enchanted weapon, against the 1.12 client.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.
