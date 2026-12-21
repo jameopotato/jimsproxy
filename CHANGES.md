@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Pass the melee attack power multiplier on to the client
+
+**Issue:** A 1.12 server sends the character's owner `UNIT_FIELD_ATTACK_POWER_MULTIPLIER`, the percentage effect on melee attack power (the orc racial Blood Fury is one). The writer for the 1.14 client sends that field when it is set, but the proxy never read it, so the client's copy stayed at its default. The ranged multiplier and the other attack power fields were read. Both other HermesProxy lines read it. The server works out damage itself, so only what the client displays could be affected; whether the 1.14 character sheet shows a difference has not been looked at. Nobody has reported it.
+
+**Change:** `World/Client/PacketHandlers/UpdateHandler.cs`: read `UNIT_FIELD_ATTACK_POWER_MULTIPLIER` into `UnitData.AttackPowerMultiplier`, beside the ranged one. Both protocols: it is an ordinary 1.12 unit field.
+
+**Verification:** `AttackPowerMultiplierTests` (3), through the real update handler: the melee multiplier is passed on, and the melee and ranged multipliers each go to their own field (both fail without the read); a create without the field sends nothing for it. Not checked in game: the look is an orc's character sheet, melee attack power before and during Blood Fury, on the 1.12 and 1.14 clients.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.
