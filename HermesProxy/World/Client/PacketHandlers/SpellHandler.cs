@@ -4226,17 +4226,33 @@ public partial class WorldClient
     [PacketHandler(Opcode.SMSG_SPELL_OR_DAMAGE_IMMUNE)]
     void HandleSpellOrDamageImmune(WorldPacket packet)
     {
-        SendPacketToClient(ParseSpellOrDamageImmune(packet, GetSession().GameState));
+        SendPacketToClient(ParseSpellOrDamageImmune(packet, GetSession().GameState, Framework.Settings.ServerType));
     }
 
-    internal static SpellOrDamageImmune ParseSpellOrDamageImmune(WorldPacket packet, GameSessionData gameState)
+    internal static SpellOrDamageImmune ParseSpellOrDamageImmune(WorldPacket packet, GameSessionData gameState, Framework.ServerFork serverType)
     {
         SpellOrDamageImmune immune = new();
         immune.CasterGUID = packet.ReadGuid().To128(gameState);
         immune.VictimGUID = packet.ReadGuid().To128(gameState);
         immune.SpellID = packet.ReadUInt32();
-        // The trailing byte is the log format on 1.12, not a periodic flag. The client shows the
-        // same "Immune" either way, so IsPeriodic stays false.
+        // The trailing byte. vmangos writes isPeriodic there: true when a periodic effect ticked
+        // on the immune target, false otherwise (a damage shield, a direct hit). Under ServerType
+        // Generic it goes on as the 1.14 packet's periodic flag, which is what lets the combat log
+        // tell a periodic tick from a direct one.
+        // What Kronos puts in that byte is not known: this packet's translation was written from
+        // Kronos captures of the client side, and read the byte as a log format after another
+        // emulator's source. Under Kronos the flag therefore stays off, and the byte is logged
+        // so that a Kronos session can show its value.
+        byte trailing = packet.CanRead() ? packet.ReadUInt8() : (byte)0;
+        immune.IsPeriodic = serverType != Framework.ServerFork.Kronos && trailing != 0;
+        if (Framework.Settings.DebugOutput)
+            Framework.Logging.Log.Event("combatlog.immune.trailing_byte", new
+            {
+                value = trailing,
+                spell_id = immune.SpellID,
+                server_type = serverType.ToString(),
+                periodic_sent = immune.IsPeriodic,
+            });
         return immune;
     }
 

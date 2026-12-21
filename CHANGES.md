@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — The "immune" combat log line says when it was a periodic tick, on vmangos
+
+**Issue:** When an effect meets an immune target the server sends SMSG_SPELLORDAMAGE_IMMUNE: caster, target, spell and one more byte. vmangos writes `isPeriodic` in that byte: true when a periodic effect ticked on the immune target, false for a direct hit or a damage shield. The 1.14 packet has a periodic flag for the same purpose, so the combat log (and addons that read it) can tell the two apart. The proxy read the first three values and always sent "not periodic". Nobody has reported it, and nothing changes on screen.
+
+**Change:** `World/Client/PacketHandlers/SpellHandler.cs` (`ParseSpellOrDamageImmune`): under ServerType Generic the last byte is passed on as the 1.14 periodic flag. Under Kronos the flag stays off as before, because what Kronos puts in that byte is not known: the packet's translation was written from client-side captures. With `DebugOutput` on, the byte is logged on both server types (`combatlog.immune.trailing_byte`), so a Kronos session can show its value. A packet without the byte is still read. Generic servers only.
+
+**Verification:** `CombatLogPacketTests`, 6 cases for this packet: under Generic the flag follows the byte (the byte-1 case fails with the old behaviour); under Kronos it stays off for either value; a packet without the byte is not periodic; the 1.14 packet writes the flag. Not checked in game: the place to look is the combat log while a damage-over-time effect ticks on an immune target on a vmangos realm.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.
