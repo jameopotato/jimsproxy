@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Remember another player's level from seeing them
+
+**Issue:** The 1.14 answer to a name query carries the player's level; the 1.12 one does not, so the proxy fills it from its own record of that player and sends 1 when it has none. It had a level only for the player's own characters and for guild members, so the answer for anyone else said level 1. Race, class and sex are already taken from the player's own data when they come into view ("class on sight"); the level was not. vmangos/HermesProxy keeps it (e01fca1d). Nobody has reported anything, and no visible effect is known.
+
+**Change:** `World/Client/PacketHandlers/UpdateHandler.cs`: when a player's level field arrives (on sight, or when they gain a level in view) it is stored in the player cache beside race, class and sex. Both protocols: it is an ordinary 1.12 player field.
+
+**Verification:** `PlayerClassOnSightTests`, 4 new cases through the real update and name query handlers: a player seen is on record with their level; the name answer for them carries it; a level gained in view replaces it (these three fail without the change); a player never seen still gets 1. Not checked in game: there is nothing known to look at.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.
