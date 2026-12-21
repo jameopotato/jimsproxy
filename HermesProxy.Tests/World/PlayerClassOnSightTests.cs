@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using HermesProxy.World;
 using HermesProxy.World.Client;
 using HermesProxy.World.Enums;
 using HermesProxy.World.Objects;
 using HermesProxy.World.Server;
+using HermesProxy.World.Server.Packets;
 using Xunit;
 
 namespace HermesProxy.Tests.World;
@@ -26,6 +28,7 @@ public class PlayerClassOnSightTests
         public readonly WorldClient Client = new();
         public readonly GlobalSessionData Session;
         public readonly GameSessionData State = GameSessionData.CreateForTesting();
+        public readonly List<ServerPacket> Sent = new();
 
         public ClientHarness()
         {
@@ -39,7 +42,7 @@ public class PlayerClassOnSightTests
             typeof(CurrentPlayerStorage).GetProperty(nameof(CurrentPlayerStorage.Settings))!
                 .SetValue(State.CurrentPlayerStorage, new PlayerSettings(Session));
             Client.AttachSessionForTest(Session);
-            Client.ClientSendSpyForTest = _ => { };
+            Client.ClientSendSpyForTest = packet => { lock (Sent) Sent.Add(packet); };
         }
 
         public void Dispatch(WorldPacket legacy) => Client.DispatchLegacyPacketForTest(legacy);
@@ -71,7 +74,7 @@ public class PlayerClassOnSightTests
         (uint)race | ((uint)playerClass << 8) | ((uint)sex << 16);
 
     // A 1.12 create for another player.
-    private static WorldPacket PlayerCreate(WowGuid64 guid, uint bytes0) => Legacy(Opcode.SMSG_UPDATE_OBJECT, w =>
+    private static WorldPacket PlayerCreate(WowGuid64 guid, uint bytes0, uint? level = null) => Legacy(Opcode.SMSG_UPDATE_OBJECT, w =>
     {
         w.WriteUInt32(1);
         w.WriteUInt8(0);
@@ -90,14 +93,48 @@ public class PlayerClassOnSightTests
         w.WriteFloat(4.722222f);
         w.WriteFloat(2.5f);
         w.WriteFloat(3.141594f);
-        WriteValues(w, new SortedDictionary<int, uint>
+        var fields = new SortedDictionary<int, uint>
         {
             [LegacyVersion.GetUpdateField(ObjectField.OBJECT_FIELD_SCALE_X)] = BitConverter.SingleToUInt32Bits(1.0f),
             [LegacyVersion.GetUpdateField(UnitField.UNIT_FIELD_BYTES_0)] = bytes0,
             [LegacyVersion.GetUpdateField(UnitField.UNIT_FIELD_DISPLAYID)] = 1479,
             [LegacyVersion.GetUpdateField(UnitField.UNIT_FIELD_NATIVEDISPLAYID)] = 1479,
+        };
+        if (level.HasValue)
+            fields[LegacyVersion.GetUpdateField(UnitField.UNIT_FIELD_LEVEL)] = level.Value;
+        WriteValues(w, fields);
+    });
+
+    // A 1.12 values update for a player already in view: only the level field.
+    private static WorldPacket PlayerLevelUpdate(WowGuid64 guid, uint level) => Legacy(Opcode.SMSG_UPDATE_OBJECT, w =>
+    {
+        w.WriteUInt32(1);
+        w.WriteUInt8(0);
+        w.WriteUInt8((byte)UpdateTypeLegacy.Values);
+        w.WritePackedGuid(guid);
+        WriteValues(w, new SortedDictionary<int, uint>
+        {
+            [LegacyVersion.GetUpdateField(UnitField.UNIT_FIELD_LEVEL)] = level,
         });
     });
+
+    // The 1.12 answer to a name query: guid, name, realm name, race, sex, class. It has no level.
+    private static WorldPacket NameAnswer(WowGuid64 guid, string name, Race race, Gender sex, Class playerClass) =>
+        Legacy(Opcode.SMSG_QUERY_PLAYER_NAME_RESPONSE, w =>
+        {
+            w.WriteGuid(guid);
+            w.WriteCString(name);
+            w.WriteCString("");
+            w.WriteUInt32((uint)race);
+            w.WriteUInt32((uint)sex);
+            w.WriteUInt32((uint)playerClass);
+        });
+
+    private static byte LevelInTheNameAnswer(ClientHarness h)
+    {
+        lock (h.Sent)
+            return (byte)h.Sent.OfType<QueryPlayerNameResponse>().Single().Data.Level;
+    }
 
     // A player never seen before, whose name the client never asked for.
     [Fact]
@@ -138,5 +175,54 @@ public class PlayerClassOnSightTests
         h.Dispatch(PlayerCreate(LegacyShaman, Bytes0(Race.Tauren, Class.None, Gender.Male)));
 
         Assert.False(h.State.CachedPlayers.ContainsKey(LegacyShaman.To128(h.State)));
+    }
+
+    // JimsProxy (level on sight): a player's level field is kept as race, class and sex are. The
+    // level on record is what the answer to the client's name query carries; a level the proxy
+    // did not know went out as 1, and it knew one only for own characters and guild members.
+    [Fact]
+    public void PlayerSeen_IsRememberedWithTheirLevel()
+    {
+        var h = new ClientHarness();
+
+        h.Dispatch(PlayerCreate(LegacyShaman, Bytes0(Race.Tauren, Class.Shaman, Gender.Female), level: 37));
+
+        Assert.Equal(37, h.State.CachedPlayers[LegacyShaman.To128(h.State)].Level);
+    }
+
+    [Fact]
+    public void PlayerSeen_TheNameAnswer_CarriesTheirLevel()
+    {
+        var h = new ClientHarness();
+        h.Dispatch(PlayerCreate(LegacyShaman, Bytes0(Race.Tauren, Class.Shaman, Gender.Female), level: 37));
+
+        h.Dispatch(NameAnswer(LegacyShaman, "Shaman", Race.Tauren, Gender.Female, Class.Shaman));
+
+        Assert.Equal(37, LevelInTheNameAnswer(h));
+    }
+
+    // Unchanged: a name asked for without ever having seen the player still says 1.
+    [Fact]
+    public void PlayerNeverSeen_TheNameAnswer_SaysLevelOne()
+    {
+        var h = new ClientHarness();
+
+        h.Dispatch(NameAnswer(LegacyShaman, "Shaman", Race.Tauren, Gender.Female, Class.Shaman));
+
+        Assert.Equal(1, LevelInTheNameAnswer(h));
+    }
+
+    // A level gained while in view replaces the one on record, and the rest is kept.
+    [Fact]
+    public void PlayerInView_GainsALevel_TheRecordFollows()
+    {
+        var h = new ClientHarness();
+        var shaman = LegacyShaman.To128(h.State);
+        h.Dispatch(PlayerCreate(LegacyShaman, Bytes0(Race.Tauren, Class.Shaman, Gender.Female), level: 37));
+
+        h.Dispatch(PlayerLevelUpdate(LegacyShaman, 38));
+
+        Assert.Equal(38, h.State.CachedPlayers[shaman].Level);
+        Assert.Equal(Class.Shaman, h.State.CachedPlayers[shaman].ClassId);
     }
 }

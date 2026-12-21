@@ -3066,6 +3066,15 @@ WowGuid128 charmedBy = GetGuidValue(updates, UnitField.UNIT_FIELD_CHARMEDBY).To1
                 updateData.UnitData.Level = updates[UNIT_FIELD_LEVEL].Int32Value;
                 if (guid == GetSession().GameState.CurrentPlayerGuid)
                     GetSession().GameState.CurrentPlayerLevel = (byte)updates[UNIT_FIELD_LEVEL].Int32Value;
+
+                // JimsProxy (level on sight): remember a player's level when their level field
+                // arrives, as race, class and sex are (class on sight, below). The level on
+                // record is what the answer to the client's name query carries, and a level the
+                // proxy did not know went out as 1. It knew one only for the player's own
+                // characters and for guild members.
+                int seenLevel = updates[UNIT_FIELD_LEVEL].Int32Value;
+                if (guid.IsPlayer() && seenLevel > 0 && seenLevel <= byte.MaxValue)
+                    GetSession().GameState.UpdatePlayerCache(guid, new PlayerCache { Level = (byte)seenLevel });
             }
             int UNIT_FIELD_FACTIONTEMPLATE = LegacyVersion.GetUpdateField(UnitField.UNIT_FIELD_FACTIONTEMPLATE);
             if (UNIT_FIELD_FACTIONTEMPLATE >= 0 && updateMaskArray[UNIT_FIELD_FACTIONTEMPLATE])
