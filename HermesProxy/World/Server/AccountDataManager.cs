@@ -56,14 +56,31 @@ public class AccountMetaDataManager
             return null;
 
         var rawContent = File.ReadAllText(path, Encoding.UTF8);
+        var entry = ParseLastSelectedCharacter(rawContent);
+        // An empty file is the normal "no last character" state (InvalidateLastSelectedCharacter).
+        if (entry == null && rawContent.Length != 0)
+            Log.Print(LogType.Error, $"Unreadable entry in 'GetLastSelectedCharacter' for account '{_accountName}'");
+
+        return entry;
+    }
+
+    // The file is "realm,name,guid,lastLogin", as SaveLastSelectedCharacter writes it. The reader
+    // used to take the id from the fourth field and the login time from the third, so the client
+    // was told the login time as the character's id and the id as the time. Anything that does
+    // not read as the four fields is "no last character": this runs inside a login request, and
+    // a damaged file must not throw there.
+    internal static (string realmName, string charName, ulong charLowerGuid, long lastLoginUnixSec)? ParseLastSelectedCharacter(string rawContent)
+    {
         var content = rawContent.Split(',');
         if (content.Length != 4)
-        {
-            Log.Print(LogType.Error, $"Invalid split size in 'GetLastSelectedCharacter' for account '{_accountName}'");
             return null;
-        }
-        
-        return (content[0], content[1], ulong.Parse(content[3]), long.Parse(content[2]));
+
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        if (!ulong.TryParse(content[2], System.Globalization.NumberStyles.None, invariant, out ulong charLowerGuid) ||
+            !long.TryParse(content[3], System.Globalization.NumberStyles.AllowLeadingSign, invariant, out long lastLoginUnixSec))
+            return null;
+
+        return (content[0], content[1], charLowerGuid, lastLoginUnixSec);
     }
 
     public void SaveLastSelectedCharacter(string realmName, string charName, ulong charLowerGuid, long lastLoginUnixSec)
