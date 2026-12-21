@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Ships and zeppelins: vmangos's current round-trip times (#582)
+
+**Issue:** Reported by a player waiting at the Grom'gol tower on Stonetavern: the arriving zeppelin showed up in the wrong place in the distance, then snapped onto its route and flew in. vmangos does not send a transport's round-trip time, so the proxy fills GAMEOBJECT_LEVEL from `CSV/Transports1.csv` (`ObjectUpdate.InitializePlaceholders`), and the client takes the server's path timer modulo that value to place the transport. The table held vmangos's values of June 2021. vmangos has changed them since: the Grom'gol to Undercity zeppelin on 2022-07-18 (335297 to 333044) and seven other routes by 1 to 4 ms on 2025-05-30. Its path timer is not reduced to one round trip, it runs on from server start, so an error of a few milliseconds is multiplied by the round trips made since then. Captured on 2026-12-21 with the server up 83 hours: by vmangos's current values the old table put the client's Grom'gol to Orgrimmar zeppelin 2.9 s behind the server's (982 round trips at 3 ms) and the Grom'gol to Undercity zeppelin 2.4 to 4.7 s behind.
+
+**Change:** `HermesProxy/CSV/Transports1.csv`: the nine round-trip times are vmangos's current ones, `transports`.period after migrations `20220718000855_world.sql` and `20250530101903_world.sql`. Naxxramas, which those migrations do not touch, has the value from vmangos/HermesProxy's table (1208095 to 1208014). Generic servers only: a server that sends GAMEOBJECT_LEVEL itself, as Kronos does, keeps its own value and the table is not used for it.
+
+**Verification:** `TransportPeriodsTests` (9) pin the values in the shipped table; all nine fail on the old table. Field-verified on Stonetavern in back-to-back sessions with the old and the new table, both sides of the proxy captured: with the old table the arriving zeppelin was drawn in the wrong place first (for 2.85 s by the capture's numbers), with the new table it appears on its route. Not changed here: on 2026-12-05 the same server stamped a transport's arrival 58 to 120 ms before its route's leg change (on 2026-12-21, 1 to 98 ms after it). On such a day a flash of that length may remain.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.
