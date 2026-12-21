@@ -307,7 +307,7 @@ All files are written next to the executable.
 |---|---|
 | `Logs\jimsproxy-<date>-<time>.jsonl` | Structured diagnostic log, one per session |
 | `AccountData\<account>\` | Per-account state the 1.14 client expects the server to persist |
-| `PacketsLog\` | Packet captures, only when `PacketsLog` is `true` |
+| `PacketsLog\` | Packet captures, only when `PacketsLog` is `true`: `modern_*.pkt` (proxy and game client) and `legacy_*.pkt` (proxy and server) per session. A server packet the proxy fails on is saved here as `legacy_error_*.pkt` whatever the setting |
 | `play-console.log` | Console output of the most recent session (play scripts) |
 
 | Key | Default | Purpose |
@@ -338,4 +338,5 @@ Open an issue at [github.com/jameopotato/jimsproxy/issues](https://github.com/ja
 with the proxy version (`manifest.json` or the startup `Version` line), the session's
 `Logs\jimsproxy-*.jsonl`, and, on Linux or macOS, the tool and version used to run the client.
 Set `DebugOutput` to `true` and reproduce if more detail is requested; set `PacketsLog` to `true`
-only for a requested capture, then reset it.
+only for a requested capture, then reset it. A capture is two files per session, and the
+server-side one (`legacy_*.pkt`) holds the account name, never the password.
