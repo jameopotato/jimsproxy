@@ -13,6 +13,17 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Two Kronos-only behaviours no longer go to vmangos
+
+**Issue:** Two things the proxy does for Kronos went to every 1.12 server, and a vmangos server's developer reported both as causing trouble there. (1) After a kill the proxy sends the server the attack stop that the 1.14 client, already told its attack ended, never sends itself (the fix for Kronos swinging on at the corpse, `PreemptAttackStopUpstream`). vmangos stops the killer's swing itself when the victim dies, and since vmangos 94a7aa4d9 (2026-11-14, "Combat: Answer every attack stop request") it answers a stop from a player with no victim with a stop that names no victim. The proxy takes only an answer naming the corpse as its own echo, so that one went down the normal stop path, cleared the pending-attack state and reached the client. By the code it could then cancel an attack the player has just started on the next target; nobody has captured that. (2) Every auction search ended with a `getAll` byte that only Kronos's parser reads. vmangos's reader stops at `usable` and writes an error line to the server log for the unread byte on each search.
+
+**Change:**
+- `World/Client/PacketHandlers/CombatHandler.cs` (`HandlePartyKillLog`): the stop for the server is sent only under ServerType Kronos. The stop for the client is unchanged on every server.
+- `World/Server/PacketHandlers/AuctionHandler.cs`: the 1.12 search packet is built by `BuildAuctionSearch`, and the `getAll` byte is written only under ServerType Kronos (`SendsAuctionGetAllByte`).
+- Generic servers only. Under Kronos both packets are what they were.
+
+**Verification:** `KronosOnlyBehaviourTests` (5): through the real `SMSG_PARTY_KILL_LOG` handler a kill of the settled attack target sends one stop to the server under Kronos and none under Generic (that case fails with the old condition), and the client-side stop is armed in both; an empty-name auction search is 33 bytes under Kronos and 32 under Generic; the byte changes nothing before it. Field, 2026-12-21, both sides of the proxy captured. On a vmangos realm, 6 kills with an attack on the next target right after each: every attack started, the server received 10 attack stops, all of them sent by the client itself and none by the proxy, and there were no swing errors; two auction searches went out at 32 and 43 bytes and were answered. On Kronos, 3 kills, each followed by the proxy's stop as before, no swing errors.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.
