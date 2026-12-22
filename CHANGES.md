@@ -24,7 +24,7 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 - So besides the weapon enchant of the report this also counts armour enchants, oils and stones, and random properties. The weapon spell power enchant adds its 30 to healing as well, as its 1.12 tooltip says. Spell damage per school is still only filled where the server sent no value.
 - Both protocols: it is the proxy's own computation from 1.12 fields.
 
-**Verification:** `EquippedEnchantStatsTests` (8): the weapon healing enchant is counted; several enchants add up; the spell power enchant counts for healing and every magic school (these three fail without the change); a spell that is also a visible aura is counted once; no enchants changes nothing; an unknown enchant adds nothing; the enchant ids are read from the visible item fields and the item objects; the shipped table has the known rows. Not checked in game yet: the healing value with and without the enchanted weapon, against the 1.12 client.
+**Verification:** `EquippedEnchantStatsTests` (8): the weapon healing enchant is counted; several enchants add up; the spell power enchant counts for healing and every magic school (these three fail without the change); a spell that is also a visible aura is counted once; no enchants changes nothing; an unknown enchant adds nothing; the enchant ids are read from the visible item fields and the item objects; the shipped table has the known rows. Field, 2026-12-21, Kronos: with a mana oil on the weapon, the healing value in a character stats addon includes it.
 
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
