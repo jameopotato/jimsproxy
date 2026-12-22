@@ -855,7 +855,16 @@ class ResumeToken : ServerPacket, ISpanWritable
 
 public class ControlUpdate : ServerPacket, ISpanWritable
 {
-    public ControlUpdate() : base(Opcode.SMSG_CONTROL_UPDATE) { }
+    // JimsProxy (#604, disconnect after a fear that also raises run speed): the instance connection,
+    // with the movement packets this is ordered with. Without a ConnectionType it took the realm
+    // default, a separate TCP connection from the speed changes, monster moves, flags and teleports
+    // sent around it, and nothing orders one connection against the other. A 1.12 server ends such a
+    // fear with the control update first and the run-speed restore second; the client could handle the
+    // speed packets first, keep the raised speed and be disconnected once it moved. Native sends this
+    // packet on the realm connection, so this is a deliberate deviation: a 1.12 server's single stream
+    // carries an order here that the split loses (same reason as CancelSpellVisualKit). Pinned by
+    // ControlUpdateConnectionTests.
+    public ControlUpdate() : base(Opcode.SMSG_CONTROL_UPDATE, ConnectionType.Instance) { }
 
     public override void Write()
     {
