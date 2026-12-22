@@ -10,6 +10,15 @@ namespace HermesProxy.World.Client;
 
 public partial class WorldClient
 {
+    // The level of a character on the character list. vmangos (a16dd8a5e, 2026-11-14, "Player:
+    // List characters that never entered the world at level 0") sends 0 for a character that has
+    // not logged in yet; the 1.12 client shows that as level 1, the 1.14 client as "Level 0".
+    // The list has its own first-login flag, so nothing is lost by sending 1. Kronos sends the
+    // real level and keeps what it sends. The account character list and the player cache take
+    // their level from this same read.
+    internal static byte CharacterListLevel(byte level, Framework.ServerFork serverType) =>
+        level == 0 && serverType != Framework.ServerFork.Kronos ? (byte)1 : level;
+
     // Handlers for SMSG opcodes coming the legacy world server
     [PacketHandler(Opcode.SMSG_ENUM_CHARACTERS_RESULT)]
     void HandleEnumCharactersResult(WorldPacket packet)
@@ -42,7 +51,7 @@ public partial class WorldClient
             byte facialHair = packet.ReadUInt8();
             char1.Customizations = CharacterCustomizations.ConvertLegacyCustomizationsToModern((Race)char1.RaceId, (Gender)char1.SexId, skin, face, hairStyle, hairColor, facialHair);
 
-            char1.ExperienceLevel = cache.Level = packet.ReadUInt8();
+            char1.ExperienceLevel = cache.Level = CharacterListLevel(packet.ReadUInt8(), Framework.Settings.ServerType);
             if (char1.ExperienceLevel > charEnum.MaxCharacterLevel)
                 charEnum.MaxCharacterLevel = char1.ExperienceLevel;
 
