@@ -13,6 +13,15 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-22 — The Alterac Valley battle standards show a banner instead of a checkered cube
+
+**Issue:** Reported by a 1.14 player with a screenshot: a Frostwolf Battle Standard placed in Alterac Valley was drawn as a small blue and white checkered cube. Reproduced on Kronos PTR with 5.2.5-beta.1: the server creates the standard (creature 14751) with display 14782. vmangos has the same display for it, and 14783 for the Stormpike Battle Standard (creature 14752). The 1.14.2 client has a row for each display, but the model files those rows name (`creature/spells/battlestandard_frostwolf_a_01.m2` and `battlestandard_stormpike_a_01.m2`) are not in the 1.14.2 build, nor in the other Classic Era builds checked (1.13.2 to 1.15.9), so the client draws its missing-model cube. Wowhead's Classic database shows the two standards with the displays of the generic Horde and Alliance Battle Standard (14542 and 14541), and the client has those models.
+
+**Change:**
+- `CSV/Hotfix/CreatureDisplayInfo1.csv`: two rows. Display 14782 gets the model of 14542 and display 14783 the model of 14541. Each row is the client's own row for the generic standard with the ID changed, so the 1.14 client draws the Alterac Valley standards with the banner Classic uses for them. No packet code is touched.
+
+**Verification:** `BattleStandardDisplayTests` (2): each Alterac Valley display resolves to the same client model as its generic standard. Both fail without the rows. In game on Kronos PTR with the 1.14 client: a cube before, a Horde banner after, with the same display (14782) arriving from the server both times. The Stormpike standard was not checked in game. Every creature and game object display in the vmangos world database (1.12 rows) was checked against the file list of the 1.14.2 build, and no other display has a missing model file.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.
