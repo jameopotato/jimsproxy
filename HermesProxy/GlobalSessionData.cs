@@ -1898,6 +1898,56 @@ public sealed class GameSessionData
         }
         return WowGuid64.Empty;
     }
+    // JimsProxy (#580): the enchant ids on the player's equipped items, for the synthesized
+    // character-sheet stats.
+    //  - The permanent and the temporary enchant come from the player's own visible item fields.
+    //    The server updates those in the player's update when an enchant is applied or runs out,
+    //    which is the update that triggers the synthesis, so they are current at that moment.
+    //  - The enchants behind a random property ("of Healing") are not in the visible item
+    //    fields; they are the item object's remaining enchantment slots, fixed when the item was
+    //    made.
+    public List<uint> GetEquippedItemEnchantIds()
+    {
+        var ids = new List<uint>();
+        var player = GetCachedObjectFieldsLegacy(CurrentPlayerGuid);
+        if (player == null)
+            return ids;
+
+        int visibleItem = LegacyVersion.GetUpdateField(PlayerField.PLAYER_VISIBLE_ITEM_1_0);
+        int visibleItemSize = LegacyVersion.AddedInVersion(Enums.ClientVersionBuild.V2_0_1_6180) ? 16 : 12;
+        int itemEnchantment = LegacyVersion.GetUpdateField(ItemField.ITEM_FIELD_ENCHANTMENT);
+        const int permanentAndTemporary = 2;
+        const int enchantmentSlots = 7;
+        const int fieldsPerEnchantment = 3;
+
+        for (int slot = 0; slot < 19; slot++)
+        {
+            if (visibleItem >= 0)
+            {
+                for (int e = 0; e < permanentAndTemporary; e++)
+                {
+                    if (player.TryGetValue(visibleItem + slot * visibleItemSize + 1 + e, out var value) && value.UInt32Value != 0)
+                        ids.Add(value.UInt32Value);
+                }
+            }
+
+            if (itemEnchantment < 0)
+                continue;
+            var itemGuid = GetInventorySlotItem(slot);
+            if (itemGuid == WowGuid64.Empty)
+                continue;
+            var item = GetCachedObjectFieldsLegacy(itemGuid.To128(this));
+            if (item == null)
+                continue;
+            for (int e = permanentAndTemporary; e < enchantmentSlots; e++)
+            {
+                if (item.TryGetValue(itemEnchantment + e * fieldsPerEnchantment, out var value) && value.UInt32Value != 0)
+                    ids.Add(value.UInt32Value);
+            }
+        }
+        return ids;
+    }
+
     public WowGuid64 GetInventorySlotItem(byte containerSlot, byte slot)
     {
         // Main backpack: read directly from player inventory fields
