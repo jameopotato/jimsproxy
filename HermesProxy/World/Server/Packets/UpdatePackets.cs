@@ -377,7 +377,7 @@ public class PowerUpdate : ServerPacket, ISpanWritable
     // Practical cap is much lower since a unit only has a few power types
     private const int MaxPowerTypes = 16;
 
-    public PowerUpdate(WowGuid128 guid) : base(Opcode.SMSG_POWER_UPDATE)
+    public PowerUpdate(WowGuid128 guid) : base(Opcode.SMSG_POWER_UPDATE, ConnectionType.Instance)
     {
         Guid = guid;
         Powers = new List<PowerUpdatePower>();

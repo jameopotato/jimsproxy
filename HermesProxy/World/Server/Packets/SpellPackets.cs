@@ -461,7 +461,7 @@ class CancelAutoRepeatSpell : ClientPacket
 
 public class CancelAutoRepeat : ServerPacket, ISpanWritable
 {
-    public CancelAutoRepeat() : base(Opcode.SMSG_CANCEL_AUTO_REPEAT) { }
+    public CancelAutoRepeat() : base(Opcode.SMSG_CANCEL_AUTO_REPEAT, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -1208,7 +1208,7 @@ public class SpellCastData
 // JimsProxy: the server rolled a creature through Feign Death; the client shows "Feign Death resisted" on it.
 public class FeignDeathResisted : ServerPacket, ISpanWritable
 {
-    public FeignDeathResisted() : base(Opcode.SMSG_FEIGN_DEATH_RESISTED) { }
+    public FeignDeathResisted() : base(Opcode.SMSG_FEIGN_DEATH_RESISTED, ConnectionType.Instance) { }
 
     public override void Write() { }
 
@@ -2055,7 +2055,7 @@ class EnvironmentalDamageLog : ServerPacket, ISpanWritable
 {
     private const int MaxPowerDataEntries = 10;
 
-    public EnvironmentalDamageLog() : base(Opcode.SMSG_ENVIRONMENTAL_DAMAGE_LOG) { }
+    public EnvironmentalDamageLog() : base(Opcode.SMSG_ENVIRONMENTAL_DAMAGE_LOG, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -2212,7 +2212,7 @@ struct SpellDispellData
 
 class PlaySpellVisualKit : ServerPacket, ISpanWritable
 {
-    public PlaySpellVisualKit() : base(Opcode.SMSG_PLAY_SPELL_VISUAL_KIT) { }
+    public PlaySpellVisualKit() : base(Opcode.SMSG_PLAY_SPELL_VISUAL_KIT, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -2319,7 +2319,7 @@ class SelfRes : ClientPacket
 
 class TotemCreated : ServerPacket, ISpanWritable
 {
-    public TotemCreated() : base(Opcode.SMSG_TOTEM_CREATED) { }
+    public TotemCreated() : base(Opcode.SMSG_TOTEM_CREATED, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -2470,7 +2470,7 @@ public class SpellMissLog : ServerPacket
 
 public class ProcResist : ServerPacket
 {
-    public ProcResist() : base(Opcode.SMSG_PROC_RESIST) { } // Realm, as native
+    public ProcResist() : base(Opcode.SMSG_PROC_RESIST, ConnectionType.Instance) { } // Realm, as native
 
     public override void Write()
     {
