@@ -19,7 +19,7 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 **Change:** `World/Client/PacketHandlers/CharacterHandler.cs` (`HandleEnumCharactersResult`, `CharacterListLevel`): under ServerType Generic a level of 0 on the character list becomes 1. The player cache and the account character list take their level from the same read, so they follow. The list's own first-login flag is unchanged. Generic servers only: Kronos sends the real level and keeps what it sends.
 
-**Verification:** `CharacterListLevelTests` (5), through the real character list handler: under Generic 0 becomes 1 (this case fails without the change) and 1 and 60 are unchanged; under Kronos 0 and 60 are passed on as sent. Not checked in game yet: create a character on a vmangos realm and read its level before entering the world.
+**Verification:** `CharacterListLevelTests` (5), through the real character list handler: under Generic 0 becomes 1 (this case fails without the change) and 1 and 60 are unchanged; under Kronos 0 and 60 are passed on as sent. Field, 2026-12-21, vmangos realm: the server listed a newly created character at level 0 and the character screen showed level 1.
 
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
