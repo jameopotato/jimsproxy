@@ -410,6 +410,142 @@ public class AccountDataManager
         return path;
     }
 
+    // ---- Character list order ----
+    // The order the player drags the characters into on the 1.14 character screen, kept in
+    // AccountData/<account>/<realm>/character-order.txt as one "<guid high>,<guid low>,<position>"
+    // line per character (hex, hex, decimal).
+    private const string CHARACTER_ORDER_FILE = "character-order.txt";
+    // The list arrives on the server's thread and a drag on the client's.
+    private readonly object _characterOrderLock = new();
+
+    internal static Dictionary<WowGuid128, byte> ParseCharacterListOrder(IEnumerable<string> lines)
+    {
+        var order = new Dictionary<WowGuid128, byte>();
+        foreach (string line in lines)
+        {
+            string[] parts = line.Split(',');
+            if (parts.Length != 3)
+                continue;
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            if (!ulong.TryParse(parts[0], System.Globalization.NumberStyles.AllowHexSpecifier, invariant, out ulong high) ||
+                !ulong.TryParse(parts[1], System.Globalization.NumberStyles.AllowHexSpecifier, invariant, out ulong low) ||
+                !byte.TryParse(parts[2], System.Globalization.NumberStyles.None, invariant, out byte position))
+                continue;
+            order[new WowGuid128(low, high)] = position;
+        }
+        return order;
+    }
+
+    // The 1.14 client numbers the places 10, 20, 30, ... and sends every character with its place
+    // after a drag (captured: nine characters, 10 to 90).
+    internal const byte CharacterListPositionStep = 10;
+
+    // Puts the saved positions on a character list and returns what should be saved afterwards:
+    // the positions of the characters that are on the list, and nothing else. A character that
+    // is not on the list any more is dropped, so a deleted character's place is not kept for
+    // whoever gets its id next. A character with no saved position (one made after the order
+    // was set) goes after the saved ones, in the order the server lists them; left at 0 it
+    // would sort in front of everyone.
+    internal static Dictionary<WowGuid128, byte> ApplyCharacterListOrder(
+        List<Packets.EnumCharactersResult.CharacterInfo> characters, Dictionary<WowGuid128, byte> saved)
+    {
+        var kept = new Dictionary<WowGuid128, byte>(characters.Count);
+        int last = 0;
+        foreach (var character in characters)
+        {
+            if (saved.TryGetValue(character.Guid, out byte position))
+            {
+                character.ListPosition = position;
+                kept[character.Guid] = position;
+                if (position > last)
+                    last = position;
+            }
+        }
+        foreach (var character in characters)
+        {
+            if (kept.ContainsKey(character.Guid))
+                continue;
+            last = Math.Min(byte.MaxValue, last + CharacterListPositionStep);
+            character.ListPosition = (byte)last;
+            kept[character.Guid] = character.ListPosition;
+        }
+        return kept;
+    }
+
+    private Dictionary<WowGuid128, byte> ReadCharacterListOrder()
+    {
+        string path = Path.Combine(GetAccountDataDirectory(), CHARACTER_ORDER_FILE);
+        if (!File.Exists(path))
+            return new Dictionary<WowGuid128, byte>();
+        return ParseCharacterListOrder(File.ReadAllLines(path));
+    }
+
+    private void WriteCharacterListOrder(Dictionary<WowGuid128, byte> order)
+    {
+        string path = Path.Combine(GetAccountDataDirectory(), CHARACTER_ORDER_FILE);
+        File.WriteAllLines(path, order.Select(entry => $"{entry.Key.High:X16},{entry.Key.Low:X16},{entry.Value}"));
+    }
+
+    // Called with the character list on its way to the client. A problem with the file must
+    // never stop the list from being sent, so it is reported once and the list goes out as it is.
+    public void StampCharacterListOrder(List<Packets.EnumCharactersResult.CharacterInfo> characters)
+    {
+        try
+        {
+            lock (_characterOrderLock)
+            {
+                Dictionary<WowGuid128, byte> saved = ReadCharacterListOrder();
+                if (saved.Count == 0)
+                    return;
+
+                Dictionary<WowGuid128, byte> kept = ApplyCharacterListOrder(characters, saved);
+                if (kept.Count != saved.Count || kept.Any(entry => !saved.TryGetValue(entry.Key, out byte was) || was != entry.Value))
+                    WriteCharacterListOrder(kept);
+            }
+        }
+        catch (Exception ex)
+        {
+            Framework.Logging.Log.Event("charlist.order.failed", new
+            {
+                step = "stamp",
+                exception_type = ex.GetType().Name,
+                message = ex.Message,
+            });
+        }
+    }
+
+    // Called with the positions the client sent after a drag. The client may send only the
+    // characters that moved, so they are laid over what is already saved.
+    public void SaveCharacterListOrder(Dictionary<WowGuid128, byte> positions)
+    {
+        try
+        {
+            int kept;
+            lock (_characterOrderLock)
+            {
+                Dictionary<WowGuid128, byte> saved = ReadCharacterListOrder();
+                foreach (var entry in positions)
+                    saved[entry.Key] = entry.Value;
+                WriteCharacterListOrder(saved);
+                kept = saved.Count;
+            }
+            Framework.Logging.Log.Event("charlist.order.saved", new
+            {
+                sent = positions.Count,
+                kept,
+            });
+        }
+        catch (Exception ex)
+        {
+            Framework.Logging.Log.Event("charlist.order.failed", new
+            {
+                step = "save",
+                exception_type = ex.GetType().Name,
+                message = ex.Message,
+            });
+        }
+    }
+
     public string GetFullFileName(WowGuid128 guid, uint type)
     {
         string file;

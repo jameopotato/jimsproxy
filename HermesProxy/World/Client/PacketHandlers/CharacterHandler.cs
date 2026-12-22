@@ -137,6 +137,8 @@ public partial class WorldClient
             charEnum.RaceUnlockData.Add(new EnumCharactersResult.RaceUnlock(10, true, false, false));
             charEnum.RaceUnlockData.Add(new EnumCharactersResult.RaceUnlock(11, true, false, false));
         }
+        // The order the player dragged the characters into, if one is saved.
+        GetSession().AccountDataMgr?.StampCharacterListOrder(charEnum.Characters);
         SendPacketToClient(charEnum);
     }
 
