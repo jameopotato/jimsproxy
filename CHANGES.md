@@ -19,7 +19,7 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 **Change:** `World/Client/PacketHandlers/UpdateHandler.cs`: read `UNIT_FIELD_ATTACK_POWER_MULTIPLIER` into `UnitData.AttackPowerMultiplier`, beside the ranged one. Both protocols: it is an ordinary 1.12 unit field.
 
-**Verification:** `AttackPowerMultiplierTests` (3), through the real update handler: the melee multiplier is passed on, and the melee and ranged multipliers each go to their own field (both fail without the read); a create without the field sends nothing for it. Not checked in game: the look is an orc's character sheet, melee attack power before and during Blood Fury, on the 1.12 and 1.14 clients.
+**Verification:** `AttackPowerMultiplierTests` (3), through the real update handler: the melee multiplier is passed on, and the melee and ranged multipliers each go to their own field (both fail without the read); a create without the field sends nothing for it. Field, 2026-12-21, Kronos: an orc's attack power during Blood Fury reads correctly in a character stats addon on the 1.14 client.
 
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
