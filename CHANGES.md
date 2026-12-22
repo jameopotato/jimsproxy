@@ -13,6 +13,17 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Inspect shows a weapon's temporary enchant; a dismissed demon makes its sound
+
+**Issue:** Two small things a 1.12 client has and the 1.14 client did not get through the proxy. (1) The inspect window is built from the other player's visible item fields. The item, its random property and the permanent enchant were passed on; the temporary enchant (a poison, an oil, a sharpening stone), the visible item's third field, was not. (2) When the owner dismisses a summoned demon the server sends SMSG_PET_DISMISS_SOUND with the demon's model id and position. There was no handler, so no sound played. Neither has been reported.
+
+**Change:**
+- `World/Client/PacketHandlers/CharacterHandler.cs` (`HandleInspectResult`): the temporary enchant goes in as enchant 1, beside the permanent one at 0, as both other HermesProxy lines do.
+- `World/Client/PacketHandlers/PetHandler.cs`, `World/Server/Packets/PetPackets.cs`: a handler for SMSG_PET_DISMISS_SOUND. The 1.14 packet takes a creature display id, so the model is mapped to a display of that model for the imp, voidwalker, succubus and doomguard (table as in vmangos/HermesProxy c1255491); any other model is left alone as before. The packet goes on the realm connection, as natively.
+- Both protocols: an ordinary 1.12 field, and a 1.12 packet translated whenever a server sends it. vmangos sends the dismiss sound by its source; whether Kronos does is not known.
+
+**Verification:** `InspectTemporaryEnchantTests` (3), through the real update and inspect handlers: a weapon with both enchants is inspected with both, one with only a temporary enchant with that one (these two fail without the change), one with only a permanent enchant as before. `PetDismissSoundTests` (7), through the real handler: each of the five model ids gives its display id and the position; an unknown model sends nothing; the 1.14 packet is the display id, then the position. Field, 2026-12-21, Kronos: a sharpening stone and a mana oil both show on an inspected weapon. The dismiss sound was not tried, and no dismiss sound packet arrived in that session.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.

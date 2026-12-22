@@ -240,6 +240,40 @@ public partial class WorldClient
         }
     }
 
+    // SMSG_PET_DISMISS_SOUND: the server sends it when the owner dismisses a summoned demon, with
+    // the demon's model id and position. There was no handler, so the 1.14 client played nothing.
+    // The 1.14 packet takes a creature display id instead, so the model is mapped to a display of
+    // that model (table as in vmangos/HermesProxy c1255491; both imp models use the one imp
+    // display there). A model that is not in the table is left alone, as before.
+    internal static uint DismissSoundDisplayId(uint modelId) => modelId switch
+    {
+        11 or 371 => 268,   // imp
+        162 => 1132,        // voidwalker
+        37 => 4162,         // succubus
+        68 => 1912,         // doomguard
+        _ => 0,
+    };
+
+    [PacketHandler(Opcode.SMSG_PET_DISMISS_SOUND)]
+    void HandlePetDismissSound(WorldPacket packet)
+    {
+        uint modelId = packet.ReadUInt32();
+        Vector3 position = packet.ReadVector3();
+        uint displayId = DismissSoundDisplayId(modelId);
+        Log.Event("pet.dismiss_sound", new
+        {
+            model_id = modelId,
+            display_id = displayId,
+        });
+        if (displayId == 0)
+            return;
+
+        PetDismissSound sound = new PetDismissSound();
+        sound.DisplayId = displayId;
+        sound.Position = position;
+        SendPacketToClient(sound);
+    }
+
     [PacketHandler(Opcode.SMSG_PET_ACTION_SOUND)]
     void HandlePetActionSound(WorldPacket packet)
     {

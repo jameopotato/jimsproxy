@@ -704,13 +704,23 @@ public partial class WorldClient
                             if (finalEnchantId != 0)
                                 itemData.Enchants.Add(new InspectEnchantData(finalEnchantId, 0));
 
+                            // The temporary enchant (a poison, an oil, a sharpening stone) is the
+                            // visible item's third field. It goes in as enchant 1, beside the
+                            // permanent one at 0. It was left out, so an inspected weapon showed
+                            // its permanent enchant only.
+                            int tempEnchantIndex = PLAYER_VISIBLE_ITEM_1_0 + 2 + i * offset;
+                            uint tempEnchantId = updates.ContainsKey(tempEnchantIndex) ? updates[tempEnchantIndex].UInt32Value : 0;
+                            if (tempEnchantId != 0)
+                                itemData.Enchants.Add(new InspectEnchantData(tempEnchantId, 1));
+
                             Log.Event("inspect.item", new
                             {
                                 target = inspect.DisplayInfo.GUID.ToString(),
                                 slot = i,
                                 item_id = realItemId,
                                 random_property_id = (int)itemData.Item.RandomPropertiesID,
-                                enchant = finalEnchantId
+                                enchant = finalEnchantId,
+                                temp_enchant = tempEnchantId
                             });
 
                             inspect.DisplayInfo.Items.Add(itemData);
