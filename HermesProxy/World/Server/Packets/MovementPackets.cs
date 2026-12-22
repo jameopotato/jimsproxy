@@ -704,7 +704,7 @@ public class MoveSetCollisionHeightAck : ClientPacket
 
 class MoveSetCollisionHeight : ServerPacket, ISpanWritable
 {
-    public MoveSetCollisionHeight() : base(Opcode.SMSG_MOVE_SET_COLLISION_HEIGHT) { }
+    public MoveSetCollisionHeight() : base(Opcode.SMSG_MOVE_SET_COLLISION_HEIGHT, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -783,7 +783,7 @@ class MoveKnockBack : ServerPacket, ISpanWritable
 
 public class MoveUpdateKnockBack : ServerPacket, ISpanWritable
 {
-    public MoveUpdateKnockBack() : base(Opcode.SMSG_MOVE_UPDATE_KNOCK_BACK) { }
+    public MoveUpdateKnockBack() : base(Opcode.SMSG_MOVE_UPDATE_KNOCK_BACK, ConnectionType.Instance) { }
 
     public override void Write()
     {
