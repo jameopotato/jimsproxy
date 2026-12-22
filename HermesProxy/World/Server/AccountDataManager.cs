@@ -436,19 +436,37 @@ public class AccountDataManager
         return order;
     }
 
+    // The 1.14 client numbers the places 10, 20, 30, ... and sends every character with its place
+    // after a drag (captured: nine characters, 10 to 90).
+    internal const byte CharacterListPositionStep = 10;
+
     // Puts the saved positions on a character list and returns what should be saved afterwards:
     // the positions of the characters that are on the list, and nothing else. A character that
     // is not on the list any more is dropped, so a deleted character's place is not kept for
-    // whoever gets its id next. A character with no saved position keeps the one it came with
-    // and is added.
+    // whoever gets its id next. A character with no saved position (one made after the order
+    // was set) goes after the saved ones, in the order the server lists them; left at 0 it
+    // would sort in front of everyone.
     internal static Dictionary<WowGuid128, byte> ApplyCharacterListOrder(
         List<Packets.EnumCharactersResult.CharacterInfo> characters, Dictionary<WowGuid128, byte> saved)
     {
         var kept = new Dictionary<WowGuid128, byte>(characters.Count);
+        int last = 0;
         foreach (var character in characters)
         {
             if (saved.TryGetValue(character.Guid, out byte position))
+            {
                 character.ListPosition = position;
+                kept[character.Guid] = position;
+                if (position > last)
+                    last = position;
+            }
+        }
+        foreach (var character in characters)
+        {
+            if (kept.ContainsKey(character.Guid))
+                continue;
+            last = Math.Min(byte.MaxValue, last + CharacterListPositionStep);
+            character.ListPosition = (byte)last;
             kept[character.Guid] = character.ListPosition;
         }
         return kept;

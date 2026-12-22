@@ -76,19 +76,42 @@ public class CharacterListOrderTests
     }
 
     // A deleted character's place is not kept, so whoever gets its id later does not inherit it.
-    // A character with no saved position keeps the one it came with and is added.
     [Fact]
-    public void ACharacterNoLongerOnTheList_IsDropped_AndANewOneIsAdded()
+    public void ACharacterNoLongerOnTheList_IsDropped()
     {
-        var list = new List<EnumCharactersResult.CharacterInfo> { Listed(57), Listed(1000) };
-        var saved = new Dictionary<WowGuid128, byte> { [Character(57)] = 1, [Character(4242)] = 0 };
+        var list = new List<EnumCharactersResult.CharacterInfo> { Listed(57) };
+        var saved = new Dictionary<WowGuid128, byte> { [Character(57)] = 20, [Character(4242)] = 10 };
 
         Dictionary<WowGuid128, byte> kept = AccountDataManager.ApplyCharacterListOrder(list, saved);
 
-        Assert.Equal(2, kept.Count);
-        Assert.Equal(1, kept[Character(57)]);
-        Assert.Equal(0, kept[Character(1000)]);
+        Assert.Equal(20, Assert.Single(kept).Value);
         Assert.False(kept.ContainsKey(Character(4242)));
+    }
+
+    // The shape captured from the 1.14 client: every character, places 10, 20, 30, ... A character
+    // made after the order was set has no place yet. It goes after the others, in the order the
+    // server lists it, and not in front of everyone as place 0 would put it.
+    [Fact]
+    public void ACharacterMadeAfterTheOrderWasSet_GoesAfterTheSavedOnes()
+    {
+        var saved = new Dictionary<WowGuid128, byte>();
+        var list = new List<EnumCharactersResult.CharacterInfo>();
+        for (uint i = 1; i <= 9; i++)
+        {
+            saved[Character(i)] = (byte)(100 - i * 10);     // dragged into the reverse order: 90, 80, ... 10
+            list.Add(Listed(i));
+        }
+        list.Insert(0, Listed(500));                        // two new characters, anywhere in the server's list
+        list.Add(Listed(600));
+
+        Dictionary<WowGuid128, byte> kept = AccountDataManager.ApplyCharacterListOrder(list, saved);
+
+        Assert.Equal(90, list.Single(c => c.Guid == Character(1)).ListPosition);
+        Assert.Equal(10, list.Single(c => c.Guid == Character(9)).ListPosition);
+        Assert.Equal(100, list.Single(c => c.Guid == Character(500)).ListPosition);
+        Assert.Equal(110, list.Single(c => c.Guid == Character(600)).ListPosition);
+        Assert.Equal(11, kept.Count);
+        Assert.Equal(100, kept[Character(500)]);
     }
 
     // Through the real file: a drag is saved, a second partial drag is laid over it, and the
@@ -137,7 +160,7 @@ public class CharacterListOrderTests
 
         Assert.Null(ex);
         Assert.Equal(1, list[0].ListPosition);
-        Assert.Equal(0, list[1].ListPosition);
+        Assert.Equal(11, list[1].ListPosition);          // no readable place: after the saved one
     }
 
     // The order is kept per realm.
