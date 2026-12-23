@@ -13,6 +13,16 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-22 — Disconnect after a fear that also raises run speed: send the control update on the instance connection (#604)
+
+**Issue:** Reported on Kronos: a disconnect shortly after a fear that also raises run speed (Pesterhide Snarler's Intimidating Growl, run speed +100%), often but not on every fear. When it happened the character kept the fear's speed after control returned and was disconnected about 2.5 s later, once it moved. A 1.12 server ends such a fear with the control update first and its forced run-speed restore second, as one ordered stream. The proxy sent `SMSG_CONTROL_UPDATE` on the realm connection (the packet class declared no connection, so it took the default) and the speed packets on the instance connection: two TCP connections, with nothing ordering one against the other. When the client handled the speed packets before the control update it kept the raised speed, while the server held the base speed. Captured on 5.2.5-beta.1 (15 fear ends, Kronos PTR): the control update, the proxy's regain-control re-send with the raised speed and the server's restore all leave in the same millisecond. On the test machine the client took the control update first all 15 times and ended on the right speed, so the bad order was not reproduced locally. This is the same class as the `SMSG_SPELL_PREPARE` split fixed for #394.
+
+**Change:**
+- `World/Server/Packets/MovementPackets.cs`: `ControlUpdate` declares `ConnectionType.Instance`. Every place the proxy sends a control update now shares one connection with the movement packets it is sent with, in the order the code emits them: the server's own control update with the speed changes after it, the taxi take-off (stop, control loss, stop, control loss, flight spline), the taxi landing restore (control, gravity, can-fly, unroot), and a teleport during a flight.
+- This is a deliberate deviation from the native assignment (a native server sends this packet on the realm connection and does not rely on the order). On the instance connection the packet also passes the gates its neighbours pass: it queues behind a held login, waits with them while the instance connection is re-made on a transfer, and is dropped with them at character select.
+
+**Verification:** `ControlUpdateConnectionTests` (5): the control update travels the instance connection; it shares the connection of the forced, spline and broadcast speed packets, the gravity, can-fly and unroot flags and the teleport; through the real handlers, a fear end (control update, then the speed changes), the taxi landing restore and the taxi take-off all leave on one connection in order. All 5 fail before the change. Full suite: 1622 passed. In game: not yet checked.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.
