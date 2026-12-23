@@ -185,7 +185,7 @@ class PetSetAction : ClientPacket
 
 class PetActionSound : ServerPacket, ISpanWritable
 {
-    public PetActionSound() : base(Opcode.SMSG_PET_ACTION_SOUND) { }
+    public PetActionSound() : base(Opcode.SMSG_PET_ACTION_SOUND, ConnectionType.Instance) { }
 
     public override void Write()
     {

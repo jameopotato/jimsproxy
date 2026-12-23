@@ -867,7 +867,7 @@ public class Inspect : ClientPacket
 
 public class InspectResult : ServerPacket
 {
-    public InspectResult() : base(Opcode.SMSG_INSPECT_RESULT) { }
+    public InspectResult() : base(Opcode.SMSG_INSPECT_RESULT, ConnectionType.Instance) { }
 
     public override void Write()
     {

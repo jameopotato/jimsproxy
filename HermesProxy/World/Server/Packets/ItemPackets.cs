@@ -93,7 +93,7 @@ public class BuyItem : ClientPacket
 
 public class BuySucceeded : ServerPacket, ISpanWritable
 {
-    public BuySucceeded() : base(Opcode.SMSG_BUY_SUCCEEDED) { }
+    public BuySucceeded() : base(Opcode.SMSG_BUY_SUCCEEDED, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -123,7 +123,7 @@ public class BuySucceeded : ServerPacket, ISpanWritable
 
 public class BuyFailed : ServerPacket, ISpanWritable
 {
-    public BuyFailed() : base(Opcode.SMSG_BUY_FAILED) { }
+    public BuyFailed() : base(Opcode.SMSG_BUY_FAILED, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -150,7 +150,7 @@ public class BuyFailed : ServerPacket, ISpanWritable
 
 class ItemPushResult : ServerPacket, ISpanWritable
 {
-    public ItemPushResult() : base(Opcode.SMSG_ITEM_PUSH_RESULT) { }
+    public ItemPushResult() : base(Opcode.SMSG_ITEM_PUSH_RESULT, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -255,7 +255,7 @@ public class SellItem : ClientPacket
 
 public class SellResponse : ServerPacket, ISpanWritable
 {
-    public SellResponse() : base(Opcode.SMSG_SELL_RESPONSE) { }
+    public SellResponse() : base(Opcode.SMSG_SELL_RESPONSE, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -551,7 +551,7 @@ class ReadItem : ClientPacket
 
 class ReadItemResultFailed : ServerPacket, ISpanWritable
 {
-    public ReadItemResultFailed() : base(Opcode.SMSG_READ_ITEM_RESULT_FAILED) { }
+    public ReadItemResultFailed() : base(Opcode.SMSG_READ_ITEM_RESULT_FAILED, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -580,7 +580,7 @@ class ReadItemResultFailed : ServerPacket, ISpanWritable
 
 class ReadItemResultOK : ServerPacket, ISpanWritable
 {
-    public ReadItemResultOK() : base(Opcode.SMSG_READ_ITEM_RESULT_OK) { }
+    public ReadItemResultOK() : base(Opcode.SMSG_READ_ITEM_RESULT_OK, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -601,7 +601,7 @@ class ReadItemResultOK : ServerPacket, ISpanWritable
 
 public class InventoryChangeFailure : ServerPacket, ISpanWritable
 {
-    public InventoryChangeFailure() : base(Opcode.SMSG_INVENTORY_CHANGE_FAILURE) { }
+    public InventoryChangeFailure() : base(Opcode.SMSG_INVENTORY_CHANGE_FAILURE, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -727,7 +727,7 @@ class SocketGemsSuccess : ServerPacket, ISpanWritable
 
 class DurabilityDamageDeath : ServerPacket, ISpanWritable
 {
-    public DurabilityDamageDeath() : base(Opcode.SMSG_DURABILITY_DAMAGE_DEATH) { }
+    public DurabilityDamageDeath() : base(Opcode.SMSG_DURABILITY_DAMAGE_DEATH, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -748,7 +748,7 @@ class DurabilityDamageDeath : ServerPacket, ISpanWritable
 
 class ItemCooldown : ServerPacket, ISpanWritable
 {
-    public ItemCooldown() : base(Opcode.SMSG_ITEM_COOLDOWN) { }
+    public ItemCooldown() : base(Opcode.SMSG_ITEM_COOLDOWN, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -831,7 +831,7 @@ class ItemEnchantTimeUpdate : ServerPacket, ISpanWritable
 
 class EnchantmentLog : ServerPacket, ISpanWritable
 {
-    public EnchantmentLog() : base(Opcode.SMSG_ENCHANTMENT_LOG) { }
+    public EnchantmentLog() : base(Opcode.SMSG_ENCHANTMENT_LOG, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -947,7 +947,7 @@ internal static class ItemPacketHelpers
 // guid packed. Realm connection, as native (TrinityCore Opcodes.cpp).
 public class ItemTimeUpdate : ServerPacket
 {
-    public ItemTimeUpdate() : base(Opcode.SMSG_ITEM_TIME_UPDATE) { }
+    public ItemTimeUpdate() : base(Opcode.SMSG_ITEM_TIME_UPDATE, ConnectionType.Instance) { }
 
     public override void Write()
     {

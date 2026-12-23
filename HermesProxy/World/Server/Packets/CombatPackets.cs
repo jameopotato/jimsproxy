@@ -40,7 +40,7 @@ public class AttackSwing : ClientPacket
 
 public class AttackSwingError : ServerPacket, ISpanWritable
 {
-    public AttackSwingError() : base(Opcode.SMSG_ATTACK_SWING_ERROR) { }
+    public AttackSwingError() : base(Opcode.SMSG_ATTACK_SWING_ERROR, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -269,7 +269,7 @@ public struct SpellLogPowerData
 
 public class CancelCombat : ServerPacket, ISpanWritable
 {
-    public CancelCombat() : base(Opcode.SMSG_CANCEL_COMBAT) { }
+    public CancelCombat() : base(Opcode.SMSG_CANCEL_COMBAT, ConnectionType.Instance) { }
 
     public override void Write() { }
 
@@ -318,7 +318,7 @@ public class AIReaction : ServerPacket, ISpanWritable
 
 class PartyKillLog : ServerPacket, ISpanWritable
 {
-    public PartyKillLog() : base(Opcode.SMSG_PARTY_KILL_LOG) { }
+    public PartyKillLog() : base(Opcode.SMSG_PARTY_KILL_LOG, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -370,7 +370,7 @@ public class ThreatInfo
 
 public class ThreatUpdatePkt : ServerPacket
 {
-    public ThreatUpdatePkt() : base(Opcode.SMSG_THREAT_UPDATE) { }
+    public ThreatUpdatePkt() : base(Opcode.SMSG_THREAT_UPDATE, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -389,7 +389,7 @@ public class ThreatUpdatePkt : ServerPacket
 
 public class HighestThreatUpdatePkt : ServerPacket
 {
-    public HighestThreatUpdatePkt() : base(Opcode.SMSG_HIGHEST_THREAT_UPDATE) { }
+    public HighestThreatUpdatePkt() : base(Opcode.SMSG_HIGHEST_THREAT_UPDATE, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -410,7 +410,7 @@ public class HighestThreatUpdatePkt : ServerPacket
 
 public class ThreatRemovePkt : ServerPacket
 {
-    public ThreatRemovePkt() : base(Opcode.SMSG_THREAT_REMOVE) { }
+    public ThreatRemovePkt() : base(Opcode.SMSG_THREAT_REMOVE, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -424,7 +424,7 @@ public class ThreatRemovePkt : ServerPacket
 
 public class ThreatClearPkt : ServerPacket
 {
-    public ThreatClearPkt() : base(Opcode.SMSG_THREAT_CLEAR) { }
+    public ThreatClearPkt() : base(Opcode.SMSG_THREAT_CLEAR, ConnectionType.Instance) { }
 
     public override void Write()
     {
