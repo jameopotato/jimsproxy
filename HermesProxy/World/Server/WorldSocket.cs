@@ -1477,6 +1477,11 @@ public partial class WorldSocket : SocketBase, BnetServices.INetwork
         WowGuid128 guid = GetSession().GameState.CurrentPlayerGuid;
         GetSession().AccountDataMgr.LoadAllData(guid);
 
+        // #584: with the NameplateMaxDistance key set, this character's stored settings get the
+        // nameplate distance line and a newer time before the times below are reported.
+        bool neverEnteredWorld = GetSession().GameState.CurrentPlayerInfo is { FirstLogin: true } current && current.CharacterGuid == guid;
+        PerCharacterConfigCache.ApplyNameplateMaxDistance(GetSession().AccountDataMgr, guid, Framework.Settings.NameplateMaxDistance, Time.UnixTime, neverEnteredWorld);
+
         AccountDataTimes accountData = new AccountDataTimes();
         accountData.PlayerGuid = guid;
         accountData.ServerTime = Time.UnixTime;

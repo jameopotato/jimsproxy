@@ -307,6 +307,13 @@ public static class Settings
     // Default Kronos since this launcher is built for Kronos.
     public static ServerFork ServerType = ServerFork.Kronos;
 
+    // JimsProxy (#584, nameplate distance for every character): above 0, each character gets
+    // `SET nameplateMaxDistance "<value>"` in its stored per-character settings at login (see
+    // World/Server/PerCharacterConfigCache.cs). The game keeps this setting per character and
+    // refuses it from macros and the chat line, so the launcher's Nameplates option cannot reach
+    // a character any other way. 0 (the default) leaves the stored settings alone.
+    public static int NameplateMaxDistance;
+
     // JimsProxy (client-socket delivery restore, 2026-07-25): TCP_NODELAY on the CLIENT-facing world
     // sockets. TRUE restores the original design: HermesProxy applied NoDelay=true at birth
     // (WorldSocketManager, ratkosrb 2022-02) until upstream's 2022-11-26 "Cleanup service start
@@ -386,6 +393,7 @@ public static class Settings
         var serverTypeStr = config.GetString("ServerType", "Kronos");
         ServerType = serverTypeStr.Equals("Generic", StringComparison.OrdinalIgnoreCase)
             ? ServerFork.Generic : ServerFork.Kronos;
+        NameplateMaxDistance = Math.Max(0, config.GetInt("NameplateMaxDistance", 0));
         Log.StructuredLogEnabled = StructuredLog;
         Log.VerboseLogEnabled = VerboseLog;
         // Open the JSONL file now so session.start's payload can include the full path.

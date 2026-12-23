@@ -23,7 +23,7 @@ JimsProxy --set ServerAddress=logon.example.com --set ServerPort=3724
 JimsProxy --config MyOtherServer.config
 ```
 
-**In file** marks the 19 keys present in the shipped file; the other 22 take their built-in
+**In file** marks the 20 keys present in the shipped file; the other 22 take their built-in
 default unless added. **Default** is the effective out-of-the-box value.
 
 ---
@@ -82,6 +82,7 @@ A second instance on the same machine needs its own port set, for example
 | `EnablePallyPowerInterop` | `true` | ❌ | Translates PallyPower blessing assignments between 1.12 and 1.14 players (`PLPWR` prefix only). |
 | `AddonSayYellCarrier` | `true` | ❌ | Carries say and yell addon messages between proxied players on a proxy-only channel, so 1.12 players nearby no longer see the shout animation on every addon yell (Nova World Buffs). `false` forwards them as 1.12 say and yell chat again. |
 | `ClientTcpNoDelay` | `true` | ❌ | `TCP_NODELAY` on the client socket. `false` restores Nagle batching, which tested worse for cast responsiveness. |
+| `NameplateMaxDistance` | `0` | ✅ | Nameplate distance in yards to give every character. The game keeps this setting per character and does not accept it from a macro or the chat line, so above `0` the proxy writes it into each character's saved settings at login. Meant for the launcher's Nameplates option, which raises the game's own 20 yard limit; the launcher sets the key itself. A new character has the value from its first login; a character whose settings the proxy has not stored yet has it from its second login at the latest. `0` leaves saved settings alone. |
 
 ## Reliability
 

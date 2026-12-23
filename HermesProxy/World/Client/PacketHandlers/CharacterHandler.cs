@@ -115,6 +115,7 @@ public partial class WorldClient
                 CharacterGuid = char1.Guid,
                 Realm = GetSession().Realm!,
                 LastLoginUnixSec = char1.LastPlayedTime,
+                FirstLogin = char1.FirstLogin,
                 Name = char1.Name,
                 RaceId = char1.RaceId,
                 ClassId = char1.ClassId,
