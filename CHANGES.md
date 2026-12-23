@@ -13,6 +13,30 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-22 — Nameplate distance for every character (#584)
+
+**Issue:** The launcher's Nameplates option raises the game's 20 yard nameplate limit, but the distance itself is the game setting `nameplateMaxDistance`. The 1.14 client keeps that setting per character and does not accept it from a macro or the chat line. A line in Config.wtf reaches only the first character of a game launch: the game saves the value on that character and removes the line. A character switched to later in the session, or logged in on a launch without the line, stays at 20 yards. The observations of 2026-12-05 and 2026-12-06 are in #584.
+
+**Change:**
+- `Configuration/Settings.cs`, `HermesProxy.config`, `docs/configuration.md`: new key `NameplateMaxDistance`, an integer, default `0` (off).
+- `World/Server/PerCharacterConfigCache.cs` (new): the per-character settings the proxy stores for a character are zlib text with one `SET name "value"` per line. `ApplyNameplateMaxDistance` puts `SET nameplateMaxDistance "<N>"` into them: an existing line gets the new value, otherwise the line is added at the end in the text's own line ending. The result is saved with a time newer than the stored one. Every other byte is kept.
+- `World/Server/WorldSocket.cs` (`SendAccountDataTimes`): with the key above 0 this runs for the character logging in, before the times are reported to the client. The newer time is what makes the client ask for the settings again.
+- A character the proxy holds no settings for. The client asks for a type whenever the reported time is not the one it has on record, and puts the served copy in place of its own file. So the proxy does not report a time for settings it would have to make up:
+  - a character the server's character list marks as never having entered the world gets settings holding only this line, and has the value from its first login. It has no settings on the client. `World/Client/PacketHandlers/CharacterHandler.cs` keeps that mark on the account's character entry (`OwnCharacterInfo.FirstLogin`, `GlobalSessionData.cs`);
+  - any other character is left alone at login. The client keeps its own file, sends it when it leaves the world, and the line is added at the next login. This keeps settings that were just imported;
+  - if the client asks for the settings anyway (it has a time on record), it is sent settings holding the line instead of the empty copy it was sent until now (`HandleRequestAccountData`, `World/Server/PacketHandlers/ClientConfigHandler.cs`).
+- Left alone: settings that already hold the line with that value (no rewrite and the same time, so nothing is fetched again at later logins), and stored settings that cannot be read (logged as `accountdata.per_character_config.unreadable`).
+- The proxy never writes the line with 0: with the key at 0 or below nothing is touched.
+
+**Server scope:** both. Nothing goes to the server; the change is between the proxy and the 1.14 client. With the key at 0 or absent nothing changes.
+
+**Verification:** `NameplateMaxDistanceTests` (32 cases): the line is added, replaced, or left alone; a value that only starts the same is replaced; names match without regard to case; a longer name is another setting; the text's line ending is kept; the stored copy is rewritten on disk with a time that is never the stored one, also when the stored time is ahead of the proxy's clock; with nothing stored an older character is left alone, a character that never entered the world gets settings with only the line, and a request from the client is answered with the line; stored settings are never replaced by the one-line form; key 0 creates and changes nothing; unreadable data and the character's other account data are untouched; bytes above 127 in other lines survive; the real character list handler keeps the first-login byte. Each rule was removed once to see its cases fail: the save (4), the time rule (1), leaving an older character alone (1), the new-character rule (1), the answer to a request (1), the first-login mark (1).
+
+Field, 2026-12-22, on a test build of this change with the client side captured and the launcher's Nameplates option on:
+- Two characters that had been played before: at login a new time was reported for their per-character settings, the client asked for them and was served its own settings with the line added (14 and 15 lines). Both showed 41 yards. The second was logged in after the first without restarting the game, the case that showed 20 before.
+- A character created in that session: served settings holding only the line at its first login, and showed 41. When it left the world the client sent its settings back with the line in them.
+- With the Nameplates option off, so the game's own 20 yard limit: the same character showed 20, nothing was fetched, and the client's next save came back without the line.
+
 ## 2026-12-14 — Ready check: the leader's proxy shares the answers with the raid (#588); JimsPlus 1.2.8 Ready Check page
 
 **Issue:** After #586 a 1.14 member's check ends cleanly, but the member still sees nobody else's answer while it runs and waits the full 30 s, because the server sends the answers to the raid leader only. Changing the server to send them to everyone is not an option: a 1.12 member's client treats every copy of the ready check message as a new check and opens the popup again. 2019 Classic showed every member each answer as it came in.

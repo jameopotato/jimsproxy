@@ -21,6 +21,16 @@ public partial class WorldSocket
     [PacketHandler(Opcode.CMSG_REQUEST_ACCOUNT_DATA)]
     void HandleRequestAccountData(RequestAccountData data)
     {
+        // #584: the client asks for per-character settings the proxy does not hold. What is sent now
+        // takes the place of the client's own file, so with the NameplateMaxDistance key set it
+        // gets settings holding the nameplate line instead of the empty copy below.
+        if (GetSession().AccountDataMgr.Data[data.DataType] == null &&
+            data.PlayerGuid == GetSession().GameState.CurrentPlayerGuid)
+        {
+            PerCharacterConfigCache.CreateForRequest(GetSession().AccountDataMgr, data.PlayerGuid, data.DataType,
+                Framework.Settings.NameplateMaxDistance, Time.UnixTime);
+        }
+
         if (GetSession().AccountDataMgr.Data[data.DataType] == null)
         {
             Log.Print(LogType.Error, $"Client requested missing account data {data.DataType}.");
