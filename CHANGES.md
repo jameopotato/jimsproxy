@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — The "immune" combat log line says when it was a periodic tick, on vmangos
+
+**Issue:** When an effect meets an immune target the server sends SMSG_SPELLORDAMAGE_IMMUNE: caster, target, spell and one more byte. vmangos writes `isPeriodic` in that byte since 5793125fc (2026-12-13). It sends this packet from two kinds of place only: a periodic effect ticking on an immune target (true) and a damage shield meeting an immune attacker (false). So on a vmangos realm most of these packets are periodic ones. The 1.14 packet has a periodic flag for the same purpose, so the combat log (and addons that read it) can tell the two apart. The proxy read the first three values and always sent "not periodic". Nobody has reported it, and nothing changes on screen.
+
+**Change:** `World/Client/PacketHandlers/SpellHandler.cs` (`ParseSpellOrDamageImmune`): under ServerType Generic the last byte is passed on as the 1.14 periodic flag. Under Kronos the flag stays off as before, because what Kronos puts in that byte is not known: the packet's translation was written from client-side captures. With `DebugOutput` on, the byte is logged on both server types (`combatlog.immune.trailing_byte`), so a Kronos session can show its value. A packet without the byte is still read. Generic servers only.
+
+**Verification:** `CombatLogPacketTests`, 6 cases for this packet: under Generic the flag follows the byte (the byte-1 case fails with the old behaviour); under Kronos it stays off for either value; a packet without the byte is not periodic; the 1.14 packet writes the flag. Field, 2026-12-28, Stonetavern's test realm: three ticks of a damage-over-time spell on a banished creature arrived as this packet, 3 s apart, each with the byte 0. That realm's build is older than the vmangos change, so the flag stays off there until it updates.
+
 ## 2026-12-21 — A direction key pressed in the air reaches a vmangos server with its direction
 
 **Issue:** When a 1.14 player presses a direction key in mid-air (a strafe during a running jump, forward while falling), the client sends the start packet with the direction only marked as pending and applies it on landing. 1.12 movement flags have no pending bits, so the server received, for example, MSG_MOVE_START_STRAFE_RIGHT without STRAFE_RIGHT. A 1.12 client never sends that; it reports the direction at once. vmangos's movement anticheat takes a start without its own flag for a cheat (`MovementAnticheat::CheckMoveStart`, BadMoveStart: threshold 1, kick, on the default settings once the anticheat is switched on). Not reported on this proxy. Reported to and reproduced by another HermesProxy fork on vmangos with the anticheat on, which fixed it this way. In our captures 1.7% of the starts a 1.14 client sent a Kronos server (2,009 of 118,542) had this shape, every one in the air with the matching pending flag set.
