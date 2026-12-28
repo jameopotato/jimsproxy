@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — A character that has not logged in yet shows as level 1 on vmangos
+
+**Issue:** Seen on a vmangos realm: a newly created character was listed as "Level 0" on the 1.14 character screen until its first login. Since vmangos a16dd8a5e (2026-11-14, "Player: List characters that never entered the world at level 0") the server sends level 0 for such a character; the 1.12 client shows that as level 1. The proxy passed the 0 on.
+
+**Change:** `World/Client/PacketHandlers/CharacterHandler.cs` (`HandleEnumCharactersResult`, `CharacterListLevel`): under ServerType Generic a level of 0 on the character list becomes 1. The player cache and the account character list take their level from the same read, so they follow. The list's own first-login flag is unchanged. Generic servers only: Kronos sends the real level and keeps what it sends.
+
+**Verification:** `CharacterListLevelTests` (5), through the real character list handler: under Generic 0 becomes 1 (this case fails without the change) and 1 and 60 are unchanged; under Kronos 0 and 60 are passed on as sent. Field, 2026-12-21, vmangos realm: the server listed a newly created character at level 0 and the character screen showed level 1.
+
 ## 2026-12-21 — Two Kronos-only behaviours no longer go to vmangos
 
 **Issue:** Two things the proxy does for Kronos went to every 1.12 server, and a vmangos server's developer reported both as causing trouble there. (1) After a kill the proxy sends the server the attack stop that the 1.14 client, already told its attack ended, never sends itself (the fix for Kronos swinging on at the corpse, `PreemptAttackStopUpstream`). vmangos stops the killer's swing itself when the victim dies, and since vmangos 94a7aa4d9 (2026-11-14, "Combat: Answer every attack stop request") it answers a stop from a player with no victim with a stop that names no victim. The proxy takes only an answer naming the corpse as its own echo, so that one went down the normal stop path, cleared the pending-attack state and reached the client. By the code it could then cancel an attack the player has just started on the next target; nobody has captured that. (2) Every auction search ended with a `getAll` byte that only Kronos's parser reads. vmangos's reader stops at `usable` and writes an error line to the server log for the unread byte on each search.
