@@ -385,7 +385,14 @@ public partial class WorldClient
             // stuck-highlight / silent /startattack reports cluster. Send the server the stop a
             // real 1.12 client would have produced so both sides agree the melee ended. The
             // echo it answers with (it names the corpse) is consumed in HandleAttackStop.
-            if (Framework.Settings.PreemptAttackStopUpstream)
+            //
+            // Kronos only. All of the above was measured on Kronos. vmangos stops the killer's
+            // swing itself when the victim dies, so the stop is not needed there, and since
+            // vmangos 94a7aa4d9 (2026-11-14, "Combat: Answer every attack stop request") it
+            // answers a stop from a player with no victim with a stop that names no victim.
+            // That answer is not consumed as our echo and takes the normal stop path.
+            if (Framework.Settings.PreemptAttackStopUpstream &&
+                Framework.Settings.ServerType == Framework.ServerFork.Kronos)
             {
                 state.RecordSyntheticUpstreamAttackStop(rawVictim);
                 WorldPacket upstreamStop = new WorldPacket(Opcode.CMSG_ATTACK_STOP);
