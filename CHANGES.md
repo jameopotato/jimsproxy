@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-28 — Release workflow: a version with a suffix builds
+
+**Issue:** `Release.yml` passed the release's version to four build properties, `AssemblyVersion` and `FileVersion` among them. Those two take numbers only. With a suffixed tag such as `v5.2.4-hotfix.1` the compile stops with `error CS7034: The specified version string '5.2.4-hotfix.1' does not conform to the required format - major[.minor[.build[.revision]]]`, so the workflow could not build a hotfix or a beta release, and could not attach the archive or `JimsProxy-QuickStart.zip` to it. It had not shown because the four runs so far were all for plain versions (5.2.1 to 5.2.4).
+
+**Change:** `.github/workflows/Release.yml`: `AssemblyVersion` and `FileVersion` get the part of the version before the first dash (`5.2.4` for `5.2.4-hotfix.1`). `Version` and `InformationalVersion` keep the full version. For a plain version the command is the same as before. Build tooling only: the proxy's code and behaviour are unchanged, on every server type.
+
+**Verification:** The workflow's publish command, run on a Windows machine against the 5.2.4 hotfix tree: with the old arguments and `5.2.4-hotfix.1` it stops with CS7034; with the new arguments it builds, and the executable carries product version `5.2.4-hotfix.1` and file version `5.2.4`. The workflow itself runs only for a real release, so its first run with a suffixed version is still to come.
+
 ## 2026-12-28 — Ready check: the same end-of-check lines for the whole raid, "not ready" apart from no answer (JimsPlus 1.2.9)
 
 **Issue:** Feedback from a raid leader on the ready check work (#586, #588): the raid and the leader did not read the same result. When a check ends, the 1.14 client prints one line for the leader and the assistants, "The following players are AFK: ...", and it names everyone who is not ready, so a player who clicked No (at the keyboard, needs a moment) stands in the same list as one who never answered. A plain member is told nothing in chat and has only the raid frames, where both end as the same icon. In his raid several players looked away to the others when most of them had answered. The line is the client's own, so it reads the same on Kronos and on Generic servers.
