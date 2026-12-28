@@ -346,7 +346,7 @@ local readyOptions = {
       tooltip = "When your ready check ends, posts one line in raid chat, for example:\n\n\"Ready check: 37/40 ready. Not ready: Ironbeard. AFK: Frostbeard.\"\n\nEveryone in the raid sees it, 1.12 players too. Offline members aren't counted.\n\nOff by default. Takes effect immediately." },
     { key = "readyCheckShare",
       label = "Share ready check answers with the raid  |cFF888888(when you lead)|r",
-      tooltip = "Passes each answer you receive on to the other proxy players in the raid. Their raid frames show it, and when the check ends their chat lists who is ready, not ready and AFK, as yours does.\n\nThe messages are hidden. Nobody sees them in chat.\n\nOn by default. Takes effect immediately." },
+      tooltip = "Passes each answer you receive on to the other proxy players in the raid. Their raid frames show it, and when the check ends their chat shows how many are ready, and who is not ready or AFK, as yours does.\n\nThe messages are hidden. Nobody sees them in chat.\n\nOn by default. Takes effect immediately." },
 }
 local readyCBs = {}
 for _, info in ipairs(readyOptions) do
