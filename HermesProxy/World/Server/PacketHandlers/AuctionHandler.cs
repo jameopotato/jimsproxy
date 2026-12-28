@@ -281,6 +281,36 @@ public partial class WorldSocket
         }
     }
 
+    // The 1.12 CMSG_AUCTION_LIST_ITEMS up to `usable`, and the `getAll` byte after it when asked.
+    //
+    // MIRASU (Kronos AH parser 2026-05-23): Kronos's parser reads a trailing uint8 `getAll` and
+    // logged a ByteBufferException ("pos N size N value with size: 1") on every search without
+    // it. 0 = don't request getAll.
+    // Kronos only: vmangos's reader stops at `usable` and writes an error line to the server log
+    // for any unread tail ("Packet is size %d but only parsed %d"), once per search.
+    internal static bool SendsAuctionGetAllByte(Framework.ServerFork serverType) =>
+        serverType == Framework.ServerFork.Kronos && LegacyVersion.RemovedInVersion(ClientVersionBuild.V2_0_1_6180);
+
+    internal static WorldPacket BuildAuctionSearch(WowGuid64 auctioneer, uint offset, string name,
+        byte minLevel, byte maxLevel, int inventorySlot, int mainCategory, int subCategory, int quality,
+        bool onlyUsable, bool getAllByte)
+    {
+        WorldPacket packet = new WorldPacket(Opcode.CMSG_AUCTION_LIST_ITEMS);
+        packet.WriteGuid(auctioneer);
+        packet.WriteUInt32(offset);
+        packet.WriteCString(name);
+        packet.WriteUInt8(minLevel);
+        packet.WriteUInt8(maxLevel);
+        packet.WriteInt32(inventorySlot);
+        packet.WriteInt32(mainCategory);
+        packet.WriteInt32(subCategory);
+        packet.WriteInt32(quality);
+        packet.WriteBool(onlyUsable);
+        if (getAllByte)
+            packet.WriteUInt8(0);
+        return packet;
+    }
+
     // Translate a modern CMSG_AUCTION_LIST_ITEMS into the legacy 1.12 query packet. Pure
     // build — no send, no cooldown logic — so the immediate path and the deferred flush
     // share one translation. Emits auction.list.filter once per built query. Runs on the
@@ -371,26 +401,10 @@ public partial class WorldSocket
             name = auction.Name
         });
 
-        WorldPacket packet = new WorldPacket(Opcode.CMSG_AUCTION_LIST_ITEMS);
-        packet.WriteGuid(auction.Auctioneer.To64());
-        packet.WriteUInt32(auction.Offset);
-        packet.WriteCString(auction.Name);
-        packet.WriteUInt8(auction.MinLevel);
-        packet.WriteUInt8(auction.MaxLevel);
-        packet.WriteInt32(legacyInventorySlot);
-        packet.WriteInt32(legacyMainCategory);
-        packet.WriteInt32(legacySubCategory);
-        packet.WriteInt32(auction.Quality);
-        packet.WriteBool(auction.OnlyUsable);
-
-        // MIRASU (Kronos AH parser 2026-05-23): the 1.12.1 patch added a trailing
-        // uint8 `getAll` flag to CMSG_AUCTION_LIST_ITEMS. Some 1.12 forks (vmangos)
-        // never read it; Kronos's parser does, and threw a ByteBufferException at
-        // "pos N size N value with size: 1" on every query. Write 0 (= don't
-        // request getAll). Older 1.12 builds that don't read the byte leave it as
-        // unread trailing data in the recv buffer.
-        if (LegacyVersion.RemovedInVersion(ClientVersionBuild.V2_0_1_6180))
-            packet.WriteUInt8(0);
+        WorldPacket packet = BuildAuctionSearch(
+            auction.Auctioneer.To64(), auction.Offset, auction.Name, auction.MinLevel, auction.MaxLevel,
+            legacyInventorySlot, legacyMainCategory, legacySubCategory, auction.Quality, auction.OnlyUsable,
+            getAllByte: SendsAuctionGetAllByte(Framework.Settings.ServerType));
 
         if (LegacyVersion.AddedInVersion(ClientVersionBuild.V2_0_1_6180))
         {
