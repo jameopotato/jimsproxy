@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — A direction key pressed in the air reaches a vmangos server with its direction
+
+**Issue:** When a 1.14 player presses a direction key in mid-air (a strafe during a running jump, forward while falling), the client sends the start packet with the direction only marked as pending and applies it on landing. 1.12 movement flags have no pending bits, so the server received, for example, MSG_MOVE_START_STRAFE_RIGHT without STRAFE_RIGHT. A 1.12 client never sends that; it reports the direction at once. vmangos's movement anticheat takes a start without its own flag for a cheat (`MovementAnticheat::CheckMoveStart`, BadMoveStart: threshold 1, kick, on the default settings once the anticheat is switched on). Not reported on this proxy. Reported to and reproduced by another HermesProxy fork on vmangos with the anticheat on, which fixed it this way. In our captures 1.7% of the starts a 1.14 client sent a Kronos server (2,009 of 118,542) had this shape, every one in the air with the matching pending flag set.
+
+**Change:** `World/Objects/MovementInfo.cs` (`WriteMovementInfoLegacy`, `PendingDirectionsAsDirections`): under ServerType Generic, PendingForward, PendingBackward, PendingStrafeLeft and PendingStrafeRight go out as Forward, Backward, StrafeLeft and StrafeRight. The packet's type is not changed, so the start arrives as a start with its own flag. Generic servers only: Kronos accepts and relays today's packets, and what it gets is unchanged.
+
+**Verification:** `MidAirDirectionKeyTests` (9): under Generic a start with only the pending strafe is written with the strafe flag, and each of the four pending directions as that direction (these five fail without the change); packets without a pending direction (the landing, a stop in the air) are byte-identical under both server types; under Kronos a pending direction is still left out. Field, 2026-12-21, both sides of the proxy captured. On a vmangos realm the client sent 9 start packets in the air, all with the direction only pending, and the server received all 9 with their own direction. On Kronos the one such packet went out without it, as before.
+
 ## 2026-12-21 — A character that has not logged in yet shows as level 1 on vmangos
 
 **Issue:** Seen on a vmangos realm: a newly created character was listed as "Level 0" on the 1.14 character screen until its first login. Since vmangos a16dd8a5e (2026-11-14, "Player: List characters that never entered the world at level 0") the server sends level 0 for such a character; the 1.12 client shows that as level 1. The proxy passed the 0 on.
