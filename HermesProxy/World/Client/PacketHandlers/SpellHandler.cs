@@ -4235,10 +4235,10 @@ public partial class WorldClient
         immune.CasterGUID = packet.ReadGuid().To128(gameState);
         immune.VictimGUID = packet.ReadGuid().To128(gameState);
         immune.SpellID = packet.ReadUInt32();
-        // The trailing byte. vmangos writes isPeriodic there: true when a periodic effect ticked
-        // on the immune target, false otherwise (a damage shield, a direct hit). Under ServerType
-        // Generic it goes on as the 1.14 packet's periodic flag, which is what lets the combat log
-        // tell a periodic tick from a direct one.
+        // The trailing byte. vmangos writes isPeriodic there. It sends this packet from two kinds
+        // of place only: a periodic effect ticking on an immune target (true) and a damage shield
+        // meeting an immune attacker (false). Under ServerType Generic the byte goes on as the
+        // 1.14 packet's periodic flag, which is what lets the combat log tell a periodic tick apart.
         // What Kronos puts in that byte is not known: this packet's translation was written from
         // Kronos captures of the client side, and read the byte as a log format after another
         // emulator's source. Under Kronos the flag therefore stays off, and the byte is logged
