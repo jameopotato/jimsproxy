@@ -17,9 +17,10 @@ namespace HermesProxy.Tests.World;
 /// the Grom'gol to Orgrimmar zeppelin had become 2.9 s, and a player waiting at the tower saw the
 /// zeppelin in the wrong place for that long before it snapped onto its route.
 ///
-/// The table had vmangos's values of 2021. These pin its current ones: `transports`.period after
-/// migrations 20220718000855_world.sql (176495) and 20250530101903_world.sql (seven routes), and for
-/// Naxxramas, which those migrations do not touch, the value in vmangos/HermesProxy's own table.
+/// The table had vmangos's values of 2021 and 2022. These pin its current ones for a 1.12.1 server:
+/// `transports`.period as migration 20250530110153_world.sql leaves the table. That migration keys
+/// the table by client build, and the rows that apply to build 5875 are these nine, Naxxramas
+/// included.
 ///
 /// A server that sends GAMEOBJECT_LEVEL itself (Kronos does) keeps its own value; the table is not
 /// used for it.
