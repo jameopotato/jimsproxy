@@ -345,35 +345,266 @@ public partial class WorldClient
         SendPacketToClient(party);
     }
 
+    // JimsProxy (#586): the 1.12 ready check, start to end. See ReadyCheckTracker.
+    internal readonly ReadyCheckTracker ReadyCheck = new();
+
     [PacketHandler(Opcode.MSG_RAID_READY_CHECK, ClientVersionBuild.Zero, ClientVersionBuild.V2_0_1_6180)]
     void HandleRaidReadyCheckVanilla(WorldPacket packet)
     {
+        var state = GetSession().GameState;
         if (!packet.CanRead())
         {
-            ReadyCheckStarted ready = new ReadyCheckStarted();
-            ready.InitiatorGUID = GetSession().GameState.GetCurrentGroupLeader();
-            ready.PartyIndex = GetSession().GameState.GetCurrentPartyIndex();
-            ready.PartyGUID = GetSession().GameState.GetCurrentGroupGuid();
-            SendPacketToClient(ready);
+            SendPacketToClient(StartReadyCheck(state.GetCurrentGroupLeader()));
         }
         else
         {
+            WowGuid64 answerer = packet.ReadGuid();
             ReadyCheckResponse ready = new ReadyCheckResponse();
-            ready.Player = packet.ReadGuid().To128(GetSession().GameState);
+            ready.Player = answerer.To128(state);
             ready.IsReady = packet.ReadBool();
-            ready.PartyGUID = GetSession().GameState.GetCurrentGroupGuid();
+            ready.PartyGUID = state.GetCurrentGroupGuid();
             SendPacketToClient(ready);
 
-            GetSession().GameState.GroupReadyCheckResponses++;
-            if (GetSession().GameState.GroupReadyCheckResponses >= GetSession().GameState.GetCurrentGroupSize())
+            // #588: pass the answer on to the other proxies in the raid while the check runs.
+            if (ReadyCheck.IsRunning())
+                ShareReadyCheck(ReadyCheckShare.EncodeAnswer(answerer, ready.IsReady));
+
+            if (ReadyCheck.OnServerAnswer(ready.Player, CountReadyCheckMembers()))
             {
-                GetSession().GameState.GroupReadyCheckResponses = 0;
-                ReadyCheckCompleted completed = new ReadyCheckCompleted();
-                completed.PartyIndex = GetSession().GameState.GetCurrentPartyIndex();
-                completed.PartyGUID = GetSession().GameState.GetCurrentGroupGuid();
-                SendPacketToClient(completed);
+                SendReadyCheckCompleted();
+                ShareReadyCheck(ReadyCheckShare.EncodeEnd());
             }
         }
+    }
+
+    // #588: the leader's proxy shares what only the leader receives, as a hidden raid or party
+    // addon message, when the player chose to (JimsPlus "Share ready check answers", on by default).
+    internal Action<string>? ReadyCheckShareSpyForTest;
+
+    void ShareReadyCheck(string text)
+    {
+        var session = GetSession();
+        var state = session.GameState;
+        var group = state.GetCurrentGroup();
+        if (!session.ReadyCheckShare || group == null || state.GetCurrentGroupLeader() != state.CurrentPlayerGuid)
+            return;
+
+        if (ReadyCheckShareSpyForTest is { } spy)
+        {
+            spy(text);
+            return;
+        }
+
+        var type = group.PartyFlags.HasFlag(GroupFlags.Raid) ? ChatMessageTypeVanilla.Raid : ChatMessageTypeVanilla.Party;
+        SendMessageChatVanilla(type, (uint)Language.Addon, text, "", "");
+    }
+
+    // #588: a share from the raid leader's proxy, as it arrives in party or raid chat. Returns
+    // false when the text is not one; a share is never shown as chat, whatever happens to it.
+    internal bool TryHandleReadyCheckShare(WowGuid128 sender, ChatMessageTypeVanilla chatType, string text)
+    {
+        if (!ReadyCheckShare.IsShare(text))
+            return false;
+
+        var state = GetSession().GameState;
+        bool groupChat = chatType is ChatMessageTypeVanilla.Party or ChatMessageTypeVanilla.Raid or ChatMessageTypeVanilla.RaidLeader;
+        if (!groupChat
+            || sender == state.CurrentPlayerGuid // the server sends the leader its own share too
+            || sender != state.GetCurrentGroupLeader()
+            || !ReadyCheckShare.TryDecode(text, out var kind, out WowGuid64 player, out bool isReady))
+            return true;
+
+        var group = state.GetCurrentGroup();
+        if (group == null)
+            return true;
+
+        if (kind == ReadyCheckShare.Kind.Answer)
+        {
+            if (!ReadyCheck.OnSharedAnswer())
+                return true;
+            ReadyCheckResponse answer = new ReadyCheckResponse();
+            answer.PartyGUID = group.PartyGUID;
+            answer.Player = player.To128(state);
+            answer.IsReady = isReady;
+            SendPacketToClient(answer);
+        }
+        else if (ReadyCheck.TakeSharedEnd())
+        {
+            // The leader's check is over: end this one the normal way. Anyone still pending did
+            // not answer the leader either.
+            SendReadyCheckCompleted();
+        }
+        return true;
+    }
+
+    // The player's own client asked to start a check (CMSG_DO_READY_CHECK). Returns the start to
+    // send back to that client, or null when the server's own start will do.
+    //
+    // vmangos accepts a start from the leader or an assistant and sends the empty start to the
+    // whole group, the starter included. Kronos accepts one from the leader only and does not
+    // send it back to the starter (seen on Kronos PTR, 2026-12-13), so a modern leader there
+    // never had a check of its own and drew none of the answers. On Kronos the proxy starts the
+    // check on the leader's client itself.
+    internal ReadyCheckStarted? BeginOwnReadyCheck(Framework.ServerFork serverType)
+    {
+        if (LegacyVersion.AddedInVersion(ClientVersionBuild.V2_0_1_6180))
+            return null; // later servers name the starter in their own start
+
+        if (serverType != Framework.ServerFork.Kronos)
+        {
+            ReadyCheck.OnOwnStartSent();
+            return null;
+        }
+
+        // Kronos ignores a start from anyone but the leader: there is no check to name the player in.
+        var state = GetSession().GameState;
+        if (state.GetCurrentGroup() == null || state.GetCurrentGroupLeader() != state.CurrentPlayerGuid)
+            return null;
+
+        return StartReadyCheck(state.CurrentPlayerGuid);
+    }
+
+    // Starts tracking a check and its end, and builds the start for the modern client. The
+    // starter is the player when its own client asked, otherwise the given leader.
+    ReadyCheckStarted StartReadyCheck(WowGuid128 leader)
+    {
+        var state = GetSession().GameState;
+        ReadyCheckStarted ready = new ReadyCheckStarted();
+        ready.InitiatorGUID = ReadyCheck.Start(state.CurrentPlayerGuid, leader);
+        ArmReadyCheckTimer();
+        ready.PartyIndex = state.GetCurrentPartyIndex();
+        ready.PartyGUID = state.GetCurrentGroupGuid();
+        ready.Duration = ReadyCheckTracker.LegacyDurationMs;
+        return ready;
+    }
+
+    // The members a 1.12 leader's check waits for: everyone online except the player.
+    int CountReadyCheckMembers()
+    {
+        var state = GetSession().GameState;
+        var group = state.GetCurrentGroup();
+        if (group == null)
+            return 0;
+
+        int count = 0;
+        foreach (var member in group.PlayerList)
+        {
+            if (member.GUID != state.CurrentPlayerGuid && member.Status.HasFlag(GroupMemberOnlineStatus.Online))
+                count++;
+        }
+        return count;
+    }
+
+    // Also sent from the deadline timer's thread, so it skips SendPacketToClient's delayed-packet
+    // queue, which only the packet thread may touch.
+    void SendReadyCheckCompleted()
+    {
+        var state = GetSession().GameState;
+        ReadyCheckCompleted completed = new ReadyCheckCompleted();
+        completed.PartyIndex = state.GetCurrentPartyIndex();
+        completed.PartyGUID = state.GetCurrentGroupGuid();
+        SendPacketToClientDirect(completed);
+    }
+
+    // The 1.12 server never ends a check, so the proxy does, when its deadline passes. One timer
+    // per connection, re-armed by every check; a check that ends early leaves it to find nothing.
+    readonly object _readyCheckTimerLock = new();
+    System.Threading.Timer? _readyCheckTimer;
+    internal Action<long>? ReadyCheckTimerSpyForTest;
+
+    void ArmReadyCheckTimer()
+    {
+        long? dueMs = ReadyCheck.MsUntilDue();
+        if (dueMs == null)
+            return;
+
+        long due = Math.Max(0, dueMs.Value);
+        if (ReadyCheckTimerSpyForTest is { } spy)
+        {
+            spy(due);
+            return;
+        }
+
+        lock (_readyCheckTimerLock)
+        {
+            _readyCheckTimer ??= new System.Threading.Timer(
+                static client => ((WorldClient)client!).OnReadyCheckTimer(), this,
+                System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+            _readyCheckTimer.Change(due, System.Threading.Timeout.Infinite);
+        }
+    }
+
+    void StopReadyCheckTimer()
+    {
+        lock (_readyCheckTimerLock)
+        {
+            _readyCheckTimer?.Dispose();
+            _readyCheckTimer = null;
+        }
+    }
+
+    // Runs on a pool thread, where an escaping exception would end the proxy.
+    internal void OnReadyCheckTimer()
+    {
+        try
+        {
+            if (GetSession()?.WorldClient != this)
+                return; // disconnected
+
+            // A timer can fire a tick before the deadline on the proxy's clock: wait out the rest.
+            long? dueMs = ReadyCheck.MsUntilDue();
+            if (dueMs is > 0)
+            {
+                ArmReadyCheckTimer();
+                return;
+            }
+
+            EndReadyCheckIfDue();
+        }
+        catch (Exception ex)
+        {
+            Log.Event("readycheck.timer_failed", new
+            {
+                exception_type = ex.GetType().FullName,
+                message = ex.Message,
+            });
+        }
+    }
+
+    internal void EndReadyCheckIfDue()
+    {
+        if (!ReadyCheck.IsDue())
+            return;
+
+        var state = GetSession().GameState;
+        var action = ReadyCheck.TakeExpired(state.GetCurrentGroupLeader() == state.CurrentPlayerGuid);
+        var group = state.GetCurrentGroup();
+        if (action == ReadyCheckTracker.EndAction.None || group == null || group.PartyGUID == WowGuid128.Empty)
+            return;
+
+        if (action != ReadyCheckTracker.EndAction.Complete)
+        {
+            // This player never saw the others' answers. The check's time is up, so these only
+            // clear the icons.
+            foreach (var member in group.PlayerList)
+            {
+                ReadyCheckResponse clear = new ReadyCheckResponse();
+                clear.PartyGUID = group.PartyGUID;
+                clear.Player = member.GUID;
+                clear.IsReady = true;
+                SendPacketToClientDirect(clear);
+            }
+        }
+
+        if (action != ReadyCheckTracker.EndAction.Clear)
+            SendReadyCheckCompleted();
+
+        if (Framework.Settings.DebugOutput)
+            Log.Event("readycheck.end", new
+            {
+                action = action.ToString(),
+                members = group.PlayerList.Count,
+            });
     }
 
     [PacketHandler(Opcode.MSG_RAID_READY_CHECK, ClientVersionBuild.V2_0_1_6180)]

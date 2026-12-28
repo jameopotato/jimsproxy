@@ -250,6 +250,10 @@ public partial class WorldClient
         if (chatType == ChatMessageTypeVanilla.WhisperInform && DropAddonWhisperInformEcho(language, text))
             return;
 
+        // JimsProxy (#588): the raid leader's proxy sharing a ready check answer. Never chat.
+        if (language == (uint)Language.Addon && TryHandleReadyCheckShare(sender, chatType, text))
+            return;
+
         // JimsProxy HealComm bridge: rewrite inbound HealComm-1.0 addon
         // messages from 1.12-native players into LibHealComm-4.0 form so
         // the modern client's LHC40 prefix consumes them. Must run before

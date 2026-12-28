@@ -606,6 +606,37 @@ public partial class WorldSocket
             case "H":
                 HandleHealCommSideband(args);
                 break;
+            case "R":
+                HandleReadyCheckSideband(args);
+                break;
+        }
+    }
+
+    // Ready check sideband (#588, JimsPlus "Ready Check" page): "SHARE\t1|0" passes the answers
+    // this player receives as raid leader on to the other proxies in the raid. On by default;
+    // JimsPlus sends it at every loading screen.
+    private void HandleReadyCheckSideband(string args)
+    {
+        if (args == null) return;
+
+        int tab = args.IndexOf('\t');
+        string verb = (tab >= 0 ? args.Substring(0, tab) : args).Trim().ToUpperInvariant();
+        string rest = tab >= 0 ? args.Substring(tab + 1).Trim() : string.Empty;
+        if (rest != "0" && rest != "1")
+        {
+            Log.Event("chat.readycheck_sideband.unknown", new { args });
+            return;
+        }
+
+        bool on = rest == "1";
+        switch (verb)
+        {
+            case "SHARE":
+                GetSession().ReadyCheckShare = on;
+                break;
+            default:
+                Log.Event("chat.readycheck_sideband.unknown", new { args });
+                break;
         }
     }
 

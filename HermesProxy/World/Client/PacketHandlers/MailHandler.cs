@@ -6,6 +6,7 @@ using HermesProxy.World.Objects;
 using HermesProxy.World.Server.Packets;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using static HermesProxy.World.Server.Packets.MailQueryNextTimeResult;
 
 namespace HermesProxy.World.Client;
@@ -142,11 +143,7 @@ public partial class WorldClient
                 if (mail.ItemTextId != 0 && !GetSession().GameState.ItemTexts.ContainsKey(mail.ItemTextId))
                 {
                     GetSession().GameState.RequestedItemTextIds.Add(mail.ItemTextId);
-                    WorldPacket query = new WorldPacket(Opcode.CMSG_ITEM_TEXT_QUERY);
-                    query.WriteUInt32(mail.ItemTextId);
-                    query.WriteInt32(mail.MailID);
-                    query.WriteUInt32(0); // unk
-                    SendPacket(query);
+                    SendPacket(BuildMailTextQuery(mail.ItemTextId, (uint)mail.MailID, Framework.Settings.ServerType));
                 }
             }
 
@@ -191,16 +188,60 @@ public partial class WorldClient
         }
 
         if (GetSession().GameState.RequestedItemTextIds.Count == 0)
-        {
-            foreach (var mail in result.Mails)
-            {
-                if (mail.ItemTextId != 0)
-                    mail.Body = GetSession().GameState.ItemTexts[mail.ItemTextId];
-            }
-            SendPacketToClient(result);
-        }
+            SendMailList(result);
         else
             GetSession().GameState.PendingMailListPacket = result;
+    }
+
+    // Fills in each mail's body (the fetched text before 3.3) and sends the list to the client.
+    void SendMailList(MailListResult result)
+    {
+        foreach (var mail in result.Mails)
+        {
+            if (mail.ItemTextId != 0)
+                mail.Body = GetSession().GameState.ItemTexts[mail.ItemTextId]!;
+            mail.Body = AuctionInvoiceBodyForClient(mail.SenderType, mail.Subject, mail.Body,
+                guid => guid.To128(GetSession().GameState));
+        }
+        SendPacketToClient(result);
+    }
+
+    // The body of an auction house invoice mail names the other player and the sums. 1.12 servers
+    // (vmangos, Kronos) write the player as a GUID low in hex, right-aligned to 16 characters with
+    // spaces, then ":bid:buyout" (won) or ":bid:buyout:deposit:cut" (sold). The modern client wants
+    // the player at the start of the body in its own GUID text form, "Player-<realm>-<counter>", as
+    // TrinityCore writes it (AuctionHouseMgr::BuildAuction*MailBody). Given the legacy text, the
+    // invoice showed no buyer or seller name (#589). Only the player is rewritten; the sums keep the order
+    // and form they arrive in. A player missing from the record (GUID 0) becomes the null GUID text.
+    internal static string AuctionInvoiceBodyForClient(MailType senderType, string subject, string body,
+        Func<WowGuid64, WowGuid128> toModern)
+    {
+        if (senderType != MailType.Auction || !IsAuctionInvoiceSubject(subject))
+            return body;
+
+        int colon = body.IndexOf(':');
+        if (colon <= 0 || !ulong.TryParse(body.AsSpan(0, colon).Trim(), NumberStyles.AllowHexSpecifier,
+                CultureInfo.InvariantCulture, out ulong legacyGuid))
+            return body;
+
+        if (legacyGuid == 0)
+            return string.Concat("0000000000000000", body.AsSpan(colon));
+
+        WowGuid128 player = toModern(new WowGuid64(legacyGuid));
+        if (player.GetHighType() != HighGuidType.Player)
+            return body;
+
+        return string.Concat(player.ToClientGuidString(), body.AsSpan(colon));
+    }
+
+    // Auction mail subjects are "<item>:<suffix>:<kind>". The kinds with an invoice in the body:
+    // won (1), sold (2), sale pending (6).
+    static bool IsAuctionInvoiceSubject(string subject)
+    {
+        var fields = subject.Split(':');
+        return fields.Length >= 3
+            && int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out int kind)
+            && kind is 1 or 2 or 6;
     }
 
     [PacketHandler(Opcode.SMSG_QUERY_ITEM_TEXT_RESPONSE)]
@@ -219,15 +260,7 @@ public partial class WorldClient
 
         if (GetSession().GameState.PendingMailListPacket != null &&
             GetSession().GameState.RequestedItemTextIds.Count == 0)
-        {
-            MailListResult result = GetSession().GameState.PendingMailListPacket!;
-            foreach (var mail in result.Mails)
-            {
-                if (mail.ItemTextId != 0)
-                    mail.Body = GetSession().GameState.ItemTexts[mail.ItemTextId]!;
-            }
-            SendPacketToClient(result);
-        }
+            SendMailList(GetSession().GameState.PendingMailListPacket!);
     }
 
     MailAttachedItem ReadMailItem(WorldPacket packet)
@@ -326,5 +359,24 @@ public partial class WorldClient
             gameState.PendingMailTakeAttachId.TryRemove(mail.MailID, out _);
         }
         return mail;
+    }
+
+    // High part of a mail GUID on vmangos (HIGHGUID_MAIL). vmangos notes it as the form the
+    // 1.12 client uses in CMSG_ITEM_TEXT_QUERY.
+    internal const ulong LegacyMailGuidHigh = 0x7000UL << 48;
+
+    // CMSG_ITEM_TEXT_QUERY for a mail's body: the text id, then the GUID of the mail holding it.
+    // Since vmangos bc76110 (2026-12-04) the server answers only when that GUID is a mail GUID
+    // (high part 0x7000, counter = mail id) for a mail of the player with this text id, an empty
+    // GUID, or an item the player holds. Otherwise it sends nothing. The proxy holds the mail list
+    // until every text has arrived, so the older form (mail id with a zero high part) left any
+    // mailbox holding a mail with text empty (#581). Servers before bc76110 ignore the GUID.
+    // Kronos keeps the bytes it has always been sent.
+    internal static WorldPacket BuildMailTextQuery(uint itemTextId, uint mailId, Framework.ServerFork serverType)
+    {
+        WorldPacket query = new WorldPacket(Opcode.CMSG_ITEM_TEXT_QUERY);
+        query.WriteUInt32(itemTextId);
+        query.WriteUInt64(serverType == Framework.ServerFork.Kronos ? mailId : LegacyMailGuidHigh | mailId);
+        return query;
     }
 }
