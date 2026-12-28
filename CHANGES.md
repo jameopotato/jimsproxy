@@ -13,6 +13,28 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-28 — Ready check: the same end-of-check lines for the whole raid, "not ready" apart from no answer (JimsPlus 1.2.9)
+
+**Issue:** Feedback from a raid leader on the ready check work (#586, #588): the raid and the leader did not read the same result. When a check ends, the 1.14 client prints one line for the leader and the assistants, "The following players are AFK: ...", and it names everyone who is not ready, so a player who clicked No (at the keyboard, needs a moment) stands in the same list as one who never answered. A plain member is told nothing in chat and has only the raid frames, where both end as the same icon. In his raid several players looked away to the others when most of them had answered. The line is the client's own, so it reads the same on Kronos and on Generic servers.
+
+**Change:** `Addons/JimsPlus/ReadyCheck.lua` (JimsPlus 1.2.9), always on, no setting. When a check ends, every 1.14 player who holds the answers reads the same three groups, each as a chat line of its own:
+
+```
+Ready: 36
+Not Ready: Ironbeard, Stonehelm
+AFK: Frostbeard, Thunderaxe
+```
+
+- Leader and assistants: a system chat filter takes the client's "The following players are AFK" line out of chat and the addon prints the groups in its place, once, when the check's end event has come as well (whichever of the two is handled second prints). "Everyone is Ready" and the "%s is not ready" lines are the client's own and stay.
+- A plain member: the client prints nothing, so the addon prints the groups, or "Everyone is Ready" when that is the case. The answers are the ones the leader's proxy already shares with the raid (#588), so nothing new is sent. They are printed only when the member holds them: an answer about another player arrived while the check ran, or the check ended before its time was up (the leader's proxy said everyone had answered). With a leader who does not share, or one on a 1.12 client, a member's addon knows nothing about the others and prints nothing.
+- The lines go to every chat window that shows system messages, in their color. They are separate messages because a chat window indents every line of one message after its first.
+- A group with nobody in it is left out. Offline members aren't counted, as in the raid chat line, which reads as before (`Tally` feeds all three). When the addon did not see the check start (a /reload during it), the client's line stays.
+- `Options.lua`: the tooltip of "Share ready check answers with the raid" says what the others now get from it. No JimsPlus tooltip carries a line break inside a paragraph any more (all pages; paragraph breaks stay, the wording is unchanged): the game wraps the tooltip on its own, and the two together left single words on a line.
+
+No proxy change. A 1.12 player in the raid still sees a result only when the leader turns on "Post ready check results in raid chat".
+
+**Verification:** The file run under a Lua VM with the game API stubbed (50 checks). Leader and assistant: the client's line is taken out and the three groups are printed as three messages, in each chat window that shows system messages and in no other, in the system color, once, also when the line is handled once per window or comes again; "not ready" only and AFK only each leave the empty group out; an offline member is not listed; with no check seen the client's line stays with its arguments; other system lines are left alone; a second check uses only its own answers; the raid chat line is unchanged; the groups are printed whether the client's line is handled before or after the check's end event; a line format with pattern characters in it; the starter's name with a realm suffix; nothing is added when the client says everyone is ready. Member: the three groups; a second end prints nothing more; "Everyone is Ready" when everyone is, the count when a member is offline; nothing with a leader who does not share (the player's own answer, then every member marked ready after the time is up); two players, where the only sign of sharing is the early end; nothing when the start was not seen; a client line that shows up as well is taken out and nothing is printed twice. No printed message holds a line break. With beta's file 27 of the 50 fail. Each "nothing is printed" check was shown to fail with its guard removed. Lua 5.1 syntax check clean on both files. In game (two 1.14 characters): the first build was reported working, with the second line indented and the Ready Check tooltips breaking oddly; the build with both changed was reported good, and so was the one after it with the other pages' tooltips reflowed. Not covered in game: a third character, so a member reading another player's answer in its own lines.
+
 ## 2026-12-22 — Nameplate distance for every character (#584)
 
 **Issue:** The launcher's Nameplates option raises the game's 20 yard nameplate limit, but the distance itself is the game setting `nameplateMaxDistance`. The 1.14 client keeps that setting per character and does not accept it from a macro or the chat line. A line in Config.wtf reaches only the first character of a game launch: the game saves the value on that character and removes the line. A character switched to later in the session, or logged in on a launch without the line, stays at 20 yards. The observations of 2026-12-05 and 2026-12-06 are in #584.
