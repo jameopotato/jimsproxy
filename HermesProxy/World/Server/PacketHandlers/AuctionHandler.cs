@@ -281,11 +281,6 @@ public partial class WorldSocket
         }
     }
 
-    // Translate a modern CMSG_AUCTION_LIST_ITEMS into the legacy 1.12 query packet. Pure
-    // build — no send, no cooldown logic — so the immediate path and the deferred flush
-    // share one translation. Emits auction.list.filter once per built query. Runs on the
-    // handler thread (it reads the parsed AuctionListItems, which is disposed when the
-    // handler returns; the deferred path holds the returned WorldPacket, never this object).
     // The 1.12 CMSG_AUCTION_LIST_ITEMS up to `usable`, and the `getAll` byte after it when asked.
     //
     // MIRASU (Kronos AH parser 2026-05-23): Kronos's parser reads a trailing uint8 `getAll` and
@@ -316,6 +311,11 @@ public partial class WorldSocket
         return packet;
     }
 
+    // Translate a modern CMSG_AUCTION_LIST_ITEMS into the legacy 1.12 query packet. Pure
+    // build — no send, no cooldown logic — so the immediate path and the deferred flush
+    // share one translation. Emits auction.list.filter once per built query. Runs on the
+    // handler thread (it reads the parsed AuctionListItems, which is disposed when the
+    // handler returns; the deferred path holds the returned WorldPacket, never this object).
     private WorldPacket BuildAuctionListItemsPacket(AuctionListItems auction)
     {
         // Kronos has its own per-session search cooldown (canonical vanilla 6s) and
