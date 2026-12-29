@@ -2129,9 +2129,9 @@ public static partial class GameData
         }
     }
 
-    // JimsProxy: CSV/ItemSetSpells1.csv is the 1.12.1 client's ItemSet.dbc (patch-2.MPQ) flattened to
-    // one row per set spell: ItemSetId,SpellId,Threshold,RequiredSkill,RequiredSkillRank. 471 rows over
-    // 172 sets; identical to the 1.14.2 client's ItemSetSpell table.
+    // JimsProxy (#580): CSV/ItemEnchantSpells1.csv is the "equip spell" effects of the 1.12.1 client's
+    // SpellItemEnchantment.dbc, one row per enchant and spell: EnchantId,SpellId. 1,390 rows over
+    // 1,325 enchants; identical to the same effects in the 1.14.2 client's table.
     public static void LoadItemEnchantSpells()
     {
         if (LegacyVersion.ExpansionVersion != 1)
@@ -2161,6 +2161,9 @@ public static partial class GameData
     public static ReadOnlySpan<uint> GetItemEnchantSpells(uint enchantId) =>
         ItemEnchantSpells.TryGetValue(enchantId, out var spells) ? spells : ReadOnlySpan<uint>.Empty;
 
+    // JimsProxy: CSV/ItemSetSpells1.csv is the 1.12.1 client's ItemSet.dbc (patch-2.MPQ) flattened to
+    // one row per set spell: ItemSetId,SpellId,Threshold,RequiredSkill,RequiredSkillRank. 471 rows over
+    // 172 sets; identical to the 1.14.2 client's ItemSetSpell table.
     public static void LoadItemSetBonuses()
     {
         if (LegacyVersion.ExpansionVersion != 1)
