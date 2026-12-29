@@ -106,18 +106,24 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # AssemblyVersion and FileVersion take numbers only. With a suffixed tag
+      # (v5.2.4-hotfix.1, v5.2.5-beta.2) the whole version in them stops the
+      # compile with CS7034, so they get the part before the first dash. Version
+      # and InformationalVersion keep the full version.
       - name: Compute version for MSBuild
         id: ver
         shell: bash
         run: |
           semver="${{ needs.version.outputs.tag }}"
           semver="${semver#v}"
+          numeric="${semver%%-*}"
           echo "semver=$semver" >> "$GITHUB_OUTPUT"
+          echo "numeric=$numeric" >> "$GITHUB_OUTPUT"
 
       # -o publish avoids globbing bin/Release/*/publish, which broke when the
       # RuntimeIdentifier subdirectory name changed.
       - name: Publish
-        run: dotnet publish HermesProxy --configuration Release --use-current-runtime -p:UsePublishBuildSettings=true -p:UpdateVersionProperties=false -p:Version=${{ steps.ver.outputs.semver }} -p:AssemblyVersion=${{ steps.ver.outputs.semver }} -p:FileVersion=${{ steps.ver.outputs.semver }} -p:InformationalVersion=${{ steps.ver.outputs.semver }} -o publish
+        run: dotnet publish HermesProxy --configuration Release --use-current-runtime -p:UsePublishBuildSettings=true -p:UpdateVersionProperties=false -p:Version=${{ steps.ver.outputs.semver }} -p:AssemblyVersion=${{ steps.ver.outputs.numeric }} -p:FileVersion=${{ steps.ver.outputs.numeric }} -p:InformationalVersion=${{ steps.ver.outputs.semver }} -o publish
 
       - name: Verify publish output
         shell: bash
