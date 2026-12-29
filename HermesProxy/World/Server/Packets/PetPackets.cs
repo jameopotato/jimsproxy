@@ -187,7 +187,8 @@ class PetSetAction : ClientPacket
 // display id here, where the 1.12 packet carries the model id.
 class PetDismissSound : ServerPacket
 {
-    public PetDismissSound() : base(Opcode.SMSG_PET_DISMISS_SOUND) { }
+    // On the instance connection with the pet's other packets, as SMSG_PET_ACTION_SOUND is.
+    public PetDismissSound() : base(Opcode.SMSG_PET_DISMISS_SOUND, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -201,7 +202,7 @@ class PetDismissSound : ServerPacket
 
 class PetActionSound : ServerPacket, ISpanWritable
 {
-    public PetActionSound() : base(Opcode.SMSG_PET_ACTION_SOUND) { }
+    public PetActionSound() : base(Opcode.SMSG_PET_ACTION_SOUND, ConnectionType.Instance) { }
 
     public override void Write()
     {
