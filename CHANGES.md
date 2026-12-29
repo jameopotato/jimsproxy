@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Pass the melee attack power multiplier on to the client
+
+**Issue:** A 1.12 server sends the character's owner `UNIT_FIELD_ATTACK_POWER_MULTIPLIER`, the percentage effect on melee attack power (the orc racial Blood Fury is one). The writer for the 1.14 client sends that field when it is set, but the proxy never read it, so the client's copy stayed at its default. The ranged multiplier and the other attack power fields were read. Both other HermesProxy lines read it. The server works out damage itself, so only what the client displays could be affected; whether the 1.14 character sheet shows a difference has not been looked at. Nobody has reported it.
+
+**Change:** `World/Client/PacketHandlers/UpdateHandler.cs`: read `UNIT_FIELD_ATTACK_POWER_MULTIPLIER` into `UnitData.AttackPowerMultiplier`, beside the ranged one. Both protocols: it is an ordinary 1.12 unit field.
+
+**Verification:** `AttackPowerMultiplierTests` (3), through the real update handler: the melee multiplier is passed on, and the melee and ranged multipliers each go to their own field (both fail without the read); a create without the field sends nothing for it. Field, 2026-12-21, Kronos: an orc's attack power during Blood Fury reads correctly in a character stats addon on the 1.14 client.
+
 ## 2026-12-21 — Two proxy-internal fixes: the last-played character file, and a clock that followed the PC's date and time
 
 **Issue:** (1) The proxy saves the last character played as `realm,name,guid,lastLogin` and read it back with the last two fields swapped, so its answer to the client's "last character played" request at login carried the login time as the character's id and the id as the time. The realm and the name were read correctly, which is why the client still went straight to the right realm. No visible effect is known. A file that did not parse threw inside that login request. (2) `Time.GetMSTime()`, the "milliseconds since start" stamped into spell packets as the cast time and used for auto shot timing and for the window that drops a duplicate failure packet, was the difference of two readings of the PC's date and time. A step of that clock during a session (a time sync, a manual change) shifted every later value. Nobody has reported either.
