@@ -13,6 +13,22 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Packet logging also records the server side
+
+**Issue:** With `PacketsLog` on, the proxy wrote only the packets it exchanges with the game client (`PacketsLog/modern_*.pkt`). What the 1.12 server sent, and what the proxy sent it, was not recorded, so "what did the server put in that byte" could not be answered from a session once the proxy had dropped or rewritten the byte. And when a server packet made a handler fail, the log named the opcode but the bytes were gone.
+
+**Change:**
+- `World/SniffFile.cs`: `WriteServerSidePacket` writes a record of the proxy and server leg in the same container as the client-side file, so the same tools read both.
+- `World/Client/WorldClient.cs`: with `PacketsLog` on, every packet received from the server (before it is handled) and every packet sent to it (once it is on the wire) goes to `PacketsLog/legacy_<server build>_<time>.pkt` (`LogServerSidePacket`). It is the same setting as the client-side file; there is no new one. A capture problem never ends a session: the first failure is logged once (`packetlog.server_side.failed`) and capture stops for that connection.
+- A server packet whose handler throws is also saved alone as `PacketsLog/legacy_error_<server build>_<time>.pkt`, whatever the setting, at most 20 per run (`SaveFailedServerPacket`, event `packetlog.failed_packet.saved`).
+- `GlobalSessionData.cs`, `World/Server/WorldSocket.cs`: the server-side file is closed where the client-side one is.
+- `HermesProxy.config`, `docs/configuration.md`, `docs/MANUAL-INSTALL.md`: the two files, that packet logging is not meant for regular play, and that the account name is not kept: the login packet carries it, and its bytes are blanked in the record (`BlankLoginAccountName`), while the packet on the wire is untouched. The password is never in that packet.
+- With logging off a send to the server costs nothing extra: the record's copy of the packet is made only when the log is on (`LogPacketSentToServer`, which cannot throw into the send path).
+- The three events `packetlog.server_side.failed`, `packetlog.failed_packet.saved` and `packetlog.failed_packet.save_failed` are always on. Each fires only on a failure.
+- Both protocols. Nothing sent to the client or to the server changes.
+
+**Verification:** `ServerSidePacketLogTests` (7): the record layout; a write after the file is closed is dropped; with logging off a send creates no file; with logging on a send through the real send path is recorded with its opcode and body; a failed packet is saved alone and the count for the run is capped; the account name in a login packet is blanked and nothing else; through the real send path the server receives the login packet with its name and the record holds it without (this one fails with the blanking removed). Field, 2026-12-21, Stonetavern, two sessions: both server-side files read end to end (1,435 and 1,032 records, both directions), and were 10 to 15 percent of the size of the client-side files.
+
 ## 2026-12-28 — Ready check: the same end-of-check lines for the whole raid, "not ready" apart from no answer (JimsPlus 1.2.9)
 
 **Issue:** Feedback from a raid leader on the ready check work (#586, #588): the raid and the leader did not read the same result. When a check ends, the 1.14 client prints one line for the leader and the assistants, "The following players are AFK: ...", and it names everyone who is not ready, so a player who clicked No (at the keyboard, needs a moment) stands in the same list as one who never answered. A plain member is told nothing in chat and has only the raid frames, where both end as the same icon. In his raid several players looked away to the others when most of them had answered. The line is the client's own, so it reads the same on Kronos and on Generic servers.
