@@ -13,6 +13,18 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-28 — A config without a PacketsLog line means off; ServerType "Standard" is read as "Generic"
+
+**Issue:** Two things a hand-edited config could do without anyone noticing. (1) A config with no `PacketsLog` line turned packet logging ON: the proxy's fallback for a missing line was `true`, while the shipped config says `false` and the launcher shows a missing line as off. Such a config wrote captures every session, two files per session since the server side is captured as well. (2) The launcher shows the stock vmangos protocol as Standard vMaNGOS. The config value for it is `Generic`, and anything else ran as Kronos, so a player who typed `Standard` got the Kronos protocol on a vmangos server. On the first point this fork differs from both reference proxies on purpose: they keep packet logging on by default, this fork has shipped it off since v5.2.0 (August 2026), and the fallback in code was the one place that still said on.
+
+**Change:**
+- `Configuration/Settings.cs`: a missing `PacketsLog` line means off (`PacketsLogDefault`). A line that says true or false is read as before. A value that is neither (empty, `1`, `yes`) falls back like a missing line, so it means off now too, with the console warning it always had.
+- `Configuration/Settings.cs`: `ParseServerType` reads `Standard` as `Generic`, in any case. `Kronos`, any other value and a missing line stay Kronos. The launcher keeps writing `Generic`.
+- `HermesProxy.config` and `docs/configuration.md` say both.
+- Both protocols: this is how the config is read, before any connection.
+
+**Verification:** `ConfigHandEditTests` (17): a config without the line reads as off through the real config reader, a line is read as written, a value that is neither true nor false reads as off, `Generic` and `Standard` in several spellings give the vmangos protocol, and `Kronos`, an empty value, another word and no value give Kronos. Not checked in game: nothing changes for a config whose `PacketsLog` line says true or false and whose `ServerType` is `Kronos` or `Generic`, which is every config the launcher or the installer wrote.
+
 ## 2026-12-28 — GetMSTime reads its start before the tick (a test that failed at random on the build server)
 
 **Issue:** `SteadyClockTests.GetMSTime_CountsOnTheSteadyTick` (#600) failed once on the build server, on a commit that did not touch it: range 4294967295 to 0, value 0. The test read the tick first and the start second. The start (`Time.ApplicationStartTickCount`) is set when the class is first used, which is at that second read, so when the test was the first user of the class and the tick moved in between, its "before" came out as -1. `GetMSTime()` itself read in the same order, so the first call in a process could return a negative difference wrapped to about 4.29 billion. In the proxy the first call is the network thread's first tick at startup, before any session exists; that loop only measures its own duration and treats a larger old value as a wrap, so a wrapped first value does no harm there. Nothing has been reported.

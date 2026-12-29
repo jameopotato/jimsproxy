@@ -33,6 +33,10 @@ public static class Settings
     public static int InstancePort;
     public static bool DebugOutput;
     public static bool PacketsLog;
+    // What a config without a PacketsLog line means: off. It used to mean on, while the shipped
+    // config and the launcher both treat a missing line as off, so a config that lost the line
+    // captured every session unnoticed.
+    internal const bool PacketsLogDefault = false;
     public static bool SpanStatsLog;
     // JimsProxy: structured JSONL diagnostic logging
     public static bool StructuredLog;
@@ -329,6 +333,14 @@ public static class Settings
     // Default-init true so paths that bypass LoadAndVerifyFrom get the restored behavior.
     public static bool ClientTcpNoDelay = true;
 
+    // "Generic" is the config value for stock vmangos. "Standard" means the same: it is the word
+    // the launcher shows for that protocol, so a player may type it. Case does not matter. Anything
+    // else, or no line at all, is Kronos.
+    internal static ServerFork ParseServerType(string? value)
+        => value != null && (value.Equals("Generic", StringComparison.OrdinalIgnoreCase)
+                             || value.Equals("Standard", StringComparison.OrdinalIgnoreCase))
+            ? ServerFork.Generic : ServerFork.Kronos;
+
     public static bool LoadAndVerifyFrom(ConfigurationParser config)
     {
         ClientSeed = config.GetByteArray("ClientSeed", "179D3DC3235629D07113A9B3867F97A7".ParseAsByteArray());
@@ -348,7 +360,7 @@ public static class Settings
         RealmPort = config.GetInt("RealmPort", 8084);
         InstancePort = config.GetInt("InstancePort", 8086);
         DebugOutput = config.GetBoolean("DebugOutput", false);
-        PacketsLog = config.GetBoolean("PacketsLog", true);
+        PacketsLog = config.GetBoolean("PacketsLog", PacketsLogDefault);
         SpanStatsLog = config.GetBoolean("SpanStatsLog", false);
         // JimsProxy: structured logging defaults on; toggle VerboseLog to enable per-packet Verbose console output
         StructuredLog = config.GetBoolean("StructuredLog", true);
@@ -390,9 +402,7 @@ public static class Settings
         HealCommAnnounceSpellId = config.GetBoolean("HealCommAnnounceSpellId", false);
         SpellQueueWindowMs = Math.Clamp(config.GetInt("SpellQueueWindowMs", 400), 0, 1300);
         ThreatEngine = config.GetBoolean("ThreatEngine", false);
-        var serverTypeStr = config.GetString("ServerType", "Kronos");
-        ServerType = serverTypeStr.Equals("Generic", StringComparison.OrdinalIgnoreCase)
-            ? ServerFork.Generic : ServerFork.Kronos;
+        ServerType = ParseServerType(config.GetString("ServerType", "Kronos"));
         NameplateMaxDistance = Math.Max(0, config.GetInt("NameplateMaxDistance", 0));
         Log.StructuredLogEnabled = StructuredLog;
         Log.VerboseLogEnabled = VerboseLog;
