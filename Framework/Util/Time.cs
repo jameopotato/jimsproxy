@@ -74,7 +74,12 @@ public static class Time
 
     public static uint GetMSTime()
     {
-        return (uint)(Environment.TickCount64 - ApplicationStartTickCount);
+        // The start is read first. Reading it is what sets it on the first use of this class, and
+        // a tick read before that is earlier than the start: the difference is then negative and
+        // wraps to about 4.29 billion. Measured with the two reads the other way round and a
+        // slowed-down start: -62 ms on the first call.
+        long start = ApplicationStartTickCount;
+        return (uint)(Environment.TickCount64 - start);
     }
 
     public static uint GetMSTimeDiff(uint oldMSTime, uint newMSTime)

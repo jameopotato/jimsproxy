@@ -13,6 +13,17 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-28 — GetMSTime reads its start before the tick (a test that failed at random on the build server)
+
+**Issue:** `SteadyClockTests.GetMSTime_CountsOnTheSteadyTick` (#600) failed once on the build server, on a commit that did not touch it: range 4294967295 to 0, value 0. The test read the tick first and the start second. The start (`Time.ApplicationStartTickCount`) is set when the class is first used, which is at that second read, so when the test was the first user of the class and the tick moved in between, its "before" came out as -1. `GetMSTime()` itself read in the same order, so the first call in a process could return a negative difference wrapped to about 4.29 billion. In the proxy the first call is the network thread's first tick at startup, before any session exists; that loop only measures its own duration and treats a larger old value as a wrap, so a wrapped first value does no harm there. Nothing has been reported.
+
+**Change:**
+- `Framework/Util/Time.cs`: `GetMSTime()` reads the start into a local first, then the tick. The value is the same in every case but that first call.
+- `HermesProxy.Tests/Framework/SteadyClockTests.cs`: the test reads the start first, and a second test pins that a call is never before its start.
+- Both protocols. Nothing in game changes.
+
+**Verification:** With the start slowed down by 40 ms (so the tick always moves while it is set) and the old order, the first call of the real function returned 4294967249 and the new test failed; with the new order it passed. A standalone program shows the same on .NET 10, Debug and Release: -62 and -78 ms with the tick read first, 0 with the start read first. `SteadyClockTests` (2). Not checked in game: nothing visible changes.
+
 ## 2026-12-28 — Release workflow: a version with a suffix builds
 
 **Issue:** `Release.yml` passed the release's version to four build properties, `AssemblyVersion` and `FileVersion` among them. Those two take numbers only. With a suffixed tag such as `v5.2.4-hotfix.1` the compile stops with `error CS7034: The specified version string '5.2.4-hotfix.1' does not conform to the required format - major[.minor[.build[.revision]]]`, so the workflow could not build a hotfix or a beta release, and could not attach the archive or `JimsProxy-QuickStart.zip` to it. It had not shown because every run so far was for a plain version (5.2.1 to 5.2.5). It was found on 2026-12-28 while a hotfix release was being prepared: that release would have been published without its download files.
