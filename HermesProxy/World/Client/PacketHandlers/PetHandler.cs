@@ -260,11 +260,16 @@ public partial class WorldClient
         uint modelId = packet.ReadUInt32();
         Vector3 position = packet.ReadVector3();
         uint displayId = DismissSoundDisplayId(modelId);
-        Log.Event("pet.dismiss_sound", new
+        // With Debug Output only: the server sends this to everyone nearby, so it also arrives
+        // for other players' pets.
+        if (Framework.Settings.DebugOutput)
         {
-            model_id = modelId,
-            display_id = displayId,
-        });
+            Log.Event("pet.dismiss_sound", new
+            {
+                model_id = modelId,
+                display_id = displayId,
+            });
+        }
         if (displayId == 0)
             return;
 
