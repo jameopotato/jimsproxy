@@ -23,7 +23,7 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 - `HermesProxy.config` and `docs/configuration.md` say both.
 - Both protocols: this is how the config is read, before any connection.
 
-**Verification:** `ConfigHandEditTests` (17): a config without the line reads as off through the real config reader, a line is read as written, a value that is neither true nor false reads as off, `Generic` and `Standard` in several spellings give the vmangos protocol, and `Kronos`, an empty value, another word and no value give Kronos. Not checked in game: nothing changes for a config that has a `PacketsLog` line and says `Kronos` or `Generic`, which is every config the launcher or the installer wrote.
+**Verification:** `ConfigHandEditTests` (17): a config without the line reads as off through the real config reader, a line is read as written, a value that is neither true nor false reads as off, `Generic` and `Standard` in several spellings give the vmangos protocol, and `Kronos`, an empty value, another word and no value give Kronos. Not checked in game: nothing changes for a config whose `PacketsLog` line says true or false and whose `ServerType` is `Kronos` or `Generic`, which is every config the launcher or the installer wrote.
 
 ## 2026-12-21 — Inspect shows a weapon's temporary enchant; a dismissed demon makes its sound
 
