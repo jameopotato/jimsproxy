@@ -13,6 +13,14 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Remember another player's level from seeing them
+
+**Issue:** The 1.14 answer to a name query carries the player's level; the 1.12 one does not, so the proxy fills it from its own record of that player and sends 1 when it has none. It had a level only for the player's own characters, for guild members and for players a /who had listed, so the answer for anyone else said level 1. Race, class and sex are already taken from the player's own data when they come into view ("class on sight"); the level was not. vmangos/HermesProxy keeps it (e01fca1d). Nobody has reported anything, and no visible effect is known.
+
+**Change:** `World/Client/PacketHandlers/UpdateHandler.cs`: when a player's level field arrives (on sight, or when they gain a level in view) it is stored in the player cache beside race, class and sex. Both protocols: it is an ordinary 1.12 player field.
+
+**Verification:** `PlayerClassOnSightTests`, 4 new cases through the real update and name query handlers: a player seen is on record with their level; the name answer for them carries it; a level gained in view replaces it (these three fail without the change); a player never seen still gets 1. Not checked in game: there is nothing known to look at.
+
 ## 2026-12-28 — bundle-info.json: a build says which protocols it supports
 
 **Issue:** The launcher shows which protocols a bundled proxy supports: Kronos always, and stock vmangos when the build has it complete. A bundle did not say, so the launcher had to go by the version number (5.2.5-beta.2 or newer shows both).
