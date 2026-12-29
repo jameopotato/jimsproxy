@@ -52,7 +52,7 @@ public class GameObjReportUse : ClientPacket
 
 class GameObjectDespawn : ServerPacket, ISpanWritable
 {
-    public GameObjectDespawn() : base(Opcode.SMSG_GAME_OBJECT_DESPAWN) { }
+    public GameObjectDespawn() : base(Opcode.SMSG_GAME_OBJECT_DESPAWN, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -73,7 +73,7 @@ class GameObjectDespawn : ServerPacket, ISpanWritable
 
 class GameObjectResetState : ServerPacket, ISpanWritable
 {
-    public GameObjectResetState() : base(Opcode.SMSG_GAME_OBJECT_RESET_STATE) { }
+    public GameObjectResetState() : base(Opcode.SMSG_GAME_OBJECT_RESET_STATE, ConnectionType.Instance) { }
 
     public override void Write()
     {

@@ -675,6 +675,10 @@ public partial class WorldClient
     [PacketHandler(Opcode.SMSG_NEW_WORLD)]
     void HandleNewWorld(WorldPacket packet)
     {
+        // JimsProxy (unit-scale): the units waiting for a creature template are gone with the
+        // old world, and an answer can be lost across the transfer.
+        ClearUnitScaleAsks(GetSession().GameState);
+
         NewWorld teleport = new NewWorld();
         var previousMapId = GetSession().GameState.CurrentMapId;
         GetSession().GameState.CurrentMapId = teleport.MapID = packet.ReadUInt32();
