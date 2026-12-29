@@ -37,7 +37,7 @@ default unless added. **Default** is the effective out-of-the-box value.
 | `ServerBuild` | `auto` | ✅ | Legacy server build. `auto` selects `5875` (1.12.1) for a 1.14 client. Explicit values: `5875`, `6005`, `6141` (1.12.x), `8606` (2.4.3). |
 | `ClientBuild` | `42597` | ✅ | Must match the client build exactly. `42597` (1.14.2) is the tested build. If the key is absent the built-in default is `40892` (2.5.2), so keep it. |
 | `ClientSeed` | *(static seed)* | ✅ | Fallback authentication seed; per-build seeds from `CSV/BuildAuthSeeds.csv` take precedence. Leave unchanged. |
-| `ServerType` | `Kronos` | ✅ | Server fork. `Kronos`: Twinstar's fork, with its message formats and item-data overlays. `Generic`: stock vmangos, including the transport GUIDs it sends since November 2026. `Generic` has far fewer hours of play behind it than `Kronos`. |
+| `ServerType` | `Kronos` | ✅ | Server fork. `Kronos`: Twinstar's fork, with its message formats and item-data overlays. `Generic`: stock vmangos, including the transport GUIDs it sends since November 2026. `Generic` has far fewer hours of play behind it than `Kronos`. `Standard` is read as `Generic` (the launcher shows that protocol as Standard vMaNGOS). Any other value, or a missing key, means `Kronos`. |
 | `ReportedOS` | `OSX` | ✅ | Operating system reported to the server. |
 | `ReportedPlatform` | `x86` | ✅ | Platform reported to the server. |
 | `ExternalAddress` | `127.0.0.1` | ✅ | Address clients connect to; relevant only when serving other machines. |
@@ -62,7 +62,7 @@ A second instance on the same machine needs its own port set, for example
 |---|---|:---:|---|
 | `StructuredLog` | `true` | ✅ | JSONL diagnostic log per session in `Logs/`. Needed for bug reports. |
 | `DebugOutput` | `false` | ✅ | Extra console and log detail, for reproducing a problem. |
-| `PacketsLog` | `false` | ✅ | Full packet capture per session in `PacketsLog/`, two files: `modern_*.pkt` (proxy and game client) and `legacy_*.pkt` (proxy and server); large, and not meant for regular play. Enable only for a requested capture. In the server-side file the account name of the login packet is blanked, and the password is never in it. The built-in default is `true`: removing the key enables captures. |
+| `PacketsLog` | `false` | ✅ | Full packet capture per session in `PacketsLog/`, two files: `modern_*.pkt` (proxy and game client) and `legacy_*.pkt` (proxy and server); large, and not meant for regular play. Enable only for a requested capture. In the server-side file the account name of the login packet is blanked, and the password is never in it. A missing key means off. |
 | `VerboseLog` | `false` | ✅ | Per-packet console output; very high volume. |
 | `SpanStatsLog` | `false` | ❌ | Developer log category `SpanStats`. |
 
@@ -130,6 +130,6 @@ Off by default and not in the shipped file. For testing at a developer's request
 
 ## Validation
 
-The file must exist; every key has a built-in default (see `ClientBuild` and `PacketsLog`
+The file must exist; every key has a built-in default (see `ClientBuild`
 above). At startup the proxy exits on a malformed `ClientSeed`, an unsupported `ClientBuild` or
 `ServerBuild`, or a port outside 1–65534. `ServerAddress` is not validated.

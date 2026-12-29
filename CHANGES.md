@@ -13,6 +13,18 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-28 — A config without a PacketsLog line means off; ServerType "Standard" is read as "Generic"
+
+**Issue:** Two things a hand-edited config could do without anyone noticing. (1) A config with no `PacketsLog` line turned packet logging ON: the proxy's fallback for a missing line was `true`, while the shipped config says `false` and the launcher shows a missing line as off. Such a config wrote captures every session, two files per session since the server side is captured as well. (2) The launcher shows the stock vmangos protocol as Standard vMaNGOS. The config value for it is `Generic`, and anything else ran as Kronos, so a player who typed `Standard` got the Kronos protocol on a vmangos server.
+
+**Change:**
+- `Configuration/Settings.cs`: a missing `PacketsLog` line means off (`PacketsLogDefault`). A line that says true or false is read as before.
+- `Configuration/Settings.cs`: `ParseServerType` reads `Standard` as `Generic`, in any case. `Kronos`, any other value and a missing line stay Kronos. The launcher keeps writing `Generic`.
+- `HermesProxy.config` and `docs/configuration.md` say both.
+- Both protocols: this is how the config is read, before any connection.
+
+**Verification:** `ConfigHandEditTests` (13): a config without the line reads as off through the real config reader, a line is read as written, `Generic` and `Standard` in several spellings give the vmangos protocol, and `Kronos`, an empty value, another word and no value give Kronos. Not checked in game: nothing changes for a config that has a `PacketsLog` line and says `Kronos` or `Generic`, which is every config the launcher or the installer wrote.
+
 ## 2026-12-21 — Inspect shows a weapon's temporary enchant; a dismissed demon makes its sound
 
 **Issue:** Two small things a 1.12 client has and the 1.14 client did not get through the proxy. (1) The inspect window is built from the other player's visible item fields. The item, its random property and the permanent enchant were passed on; the temporary enchant (a poison, an oil, a sharpening stone), the visible item's third field, was not. (2) When the owner dismisses a summoned demon the server sends SMSG_PET_DISMISS_SOUND with the demon's model id and position. There was no handler, so no sound played. Neither has been reported.
