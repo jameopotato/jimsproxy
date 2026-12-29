@@ -13,6 +13,17 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-28 — GetMSTime reads its start before the tick (a test that failed at random on the build server)
+
+**Issue:** `SteadyClockTests.GetMSTime_CountsOnTheSteadyTick` (#600) failed once on the build server, on a commit that did not touch it: range 4294967295 to 0, value 0. The test read the tick first and the start second. The start (`Time.ApplicationStartTickCount`) is set when the class is first used, which is at that second read, so when the test was the first user of the class and the tick moved in between, its "before" came out as -1. `GetMSTime()` itself read in the same order, so the first call in a process could return a negative difference wrapped to about 4.29 billion. In the proxy the first call is the network thread's first tick at startup, before any session exists; that loop only measures its own duration and treats a larger old value as a wrap, so a wrapped first value does no harm there. Nothing has been reported.
+
+**Change:**
+- `Framework/Util/Time.cs`: `GetMSTime()` reads the start into a local first, then the tick. The value is the same in every case but that first call.
+- `HermesProxy.Tests/Framework/SteadyClockTests.cs`: the test reads the start first, and a second test pins that a call is never before its start.
+- Both protocols. Nothing in game changes.
+
+**Verification:** With the start slowed down by 40 ms (so the tick always moves while it is set) and the old order, the first call of the real function returned 4294967249 and the new test failed; with the new order it passed. A standalone program shows the same on .NET 10, Debug and Release: -62 and -78 ms with the tick read first, 0 with the start read first. `SteadyClockTests` (2). Not checked in game: nothing visible changes.
+
 ## 2026-12-28 — Unit scale: one rule for every creature, pet and summon, the same for owner and onlooker
 
 **Issue:** Since #573 a player or a humanoid NPC is sent its 1.12 `SCALE_X` divided by the display factor the 1.14 client multiplies in itself. Every other unit was still sized by the May 2026 per-case code, which rested on the idea that the 1.12 client multiplies the display scale in as well. It does not: a 1.12 client draws the server's `SCALE_X` as it is. Measured on Kronos PTR on 2026-12-23, the same units on a 1.12 client and on a 1.14 client through the proxy (server value / drawn on 1.12 / drawn on 1.14): Lava Crab 0.3 / 0.30 / 0.10, Loch Crocolisk 0.7 / 0.70 / 0.44, Jade Ooze 2.0 / 2.00 / 2.60, a warlock's felhunter 0.7 / 0.70 / 0.49, an unbuffed Winterfall Pathfinder about 1.2 times its 1.12 size. Not reported by players; found while checking the battle standard of #608. Five causes:
