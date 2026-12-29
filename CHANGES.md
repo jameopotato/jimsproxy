@@ -13,6 +13,17 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-28 — bundle-info.json: a build says which protocols it supports
+
+**Issue:** The launcher shows which protocols a bundled proxy supports: Kronos always, and stock vmangos when the build has it complete. A bundle did not say, so the launcher had to go by the version number (5.2.5-beta.2 or newer shows both).
+
+**Change:**
+- `bundle-info.json` (new, repository root): `protocols` lists the `ServerType` values the build fully supports, now `Kronos` and `Generic`. It is meant to be copied into the bundle's `manifest.json` by the script that packages a bundle, which lives in the launcher's repository. A tag without the file is judged by its version, as before.
+- `README.md` (Building from Source) says what the file is for.
+- Nothing in the proxy reads the file and nothing that is built changes. Both protocols.
+
+**Verification:** The file parses as JSON, and each value is a `ServerType` word the config reader accepts under that exact spelling. The version the launcher uses for older bundles fits the record: the five vmangos-only fixes of December (#595 #597 #598 #599 #601) first shipped in v5.2.5-beta.2, which is the same tree as v5.2.5. Not checked in game: nothing in the proxy changes.
+
 ## 2026-12-28 — A config without a PacketsLog line means off; ServerType "Standard" is read as "Generic"
 
 **Issue:** Two things a hand-edited config could do without anyone noticing. (1) A config with no `PacketsLog` line turned packet logging ON: the proxy's fallback for a missing line was `true`, while the shipped config says `false` and the launcher shows a missing line as off. Such a config wrote captures every session, two files per session since the server side is captured as well. (2) The launcher shows the stock vmangos protocol as Standard vMaNGOS. The config value for it is `Generic`, and anything else ran as Kronos, so a player who typed `Standard` got the Kronos protocol on a vmangos server. On the first point this fork differs from both reference proxies on purpose: they keep packet logging on by default, this fork has shipped it off since v5.2.0 (August 2026), and the fallback in code was the one place that still said on.

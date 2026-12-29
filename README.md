@@ -101,6 +101,8 @@ xcopy /E /Y build\CSV <game_dir>\Hermes\CSV\
 
 .NET 6 will not work — the target framework is `net10.0` (set centrally in `Directory.Packages.props`).
 
+`bundle-info.json` in the repository root is what a build says about itself to the script that packages it. `protocols` lists the `ServerType` values the build fully supports. The file is meant to be copied into the bundle's `manifest.json`, where the launcher reads which protocols a bundled proxy offers. Nothing in the proxy reads it.
+
 ## Acknowledgements
 
 - [CypherCore](https://github.com/CypherCore/CypherCore) and [BotFarm](https://github.com/jackpoz/BotFarm) — foundational code
