@@ -30,7 +30,8 @@ public partial class WorldClient
         var setBonusSpellIds = GameData.GetActiveItemSetBonusSpells(gs.CurrentEquippedItemIds, gs.GetPlayerSkillRank);
 
         var (healingDone, damageDone) = GameData.ComputeEquipmentSpellStats(
-            gs.CurrentEquippedItemIds, gs.CurrentPlayerAuraSpellIds, setBonusSpellIds);
+            gs.CurrentEquippedItemIds, gs.CurrentPlayerAuraSpellIds, setBonusSpellIds,
+            gs.GetEquippedItemEnchantIds());
         if (healingDone.HasValue)
             data.ModHealingDonePos = healingDone;
         if (fillDamageGaps)
