@@ -21,6 +21,15 @@ public partial class WorldSocket
         SendPacketToServer(packet);
     }
 
+    // The order the player dragged the characters into. Nothing is sent to the server: a 1.12
+    // server has no such request. The positions are kept per account and realm and stamped on the
+    // character list the next time it is sent.
+    [PacketHandler(Opcode.CMSG_REORDER_CHARACTERS)]
+    void HandleReorderCharacters(ReorderCharacters reorder)
+    {
+        GetSession().AccountDataMgr?.SaveCharacterListOrder(reorder.Positions);
+    }
+
     [PacketHandler(Opcode.CMSG_GET_ACCOUNT_CHARACTER_LIST)]
     void HandleGetAccountCharacterList(GetAccountCharacterListRequest request)
     {
