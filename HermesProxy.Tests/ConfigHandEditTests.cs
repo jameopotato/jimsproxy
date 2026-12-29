@@ -33,10 +33,22 @@ public class ConfigHandEditTests
 
     [Theory]
     [InlineData("true", true)]
+    [InlineData("True", true)]
     [InlineData("false", false)]
     public void APacketsLogLine_IsReadAsWritten(string value, bool expected)
     {
         Assert.Equal(expected, Config(("PacketsLog", value)).GetBoolean("PacketsLog", Settings.PacketsLogDefault));
+    }
+
+    // A value that is neither true nor false falls back like a missing line. With the old
+    // fallback, PacketsLog "1" or an empty value turned logging on.
+    [Theory]
+    [InlineData("")]
+    [InlineData("1")]
+    [InlineData("yes")]
+    public void APacketsLogLine_ThatIsNotTrueOrFalse_MeansOff(string value)
+    {
+        Assert.False(Config(("PacketsLog", value)).GetBoolean("PacketsLog", Settings.PacketsLogDefault));
     }
 
     [Theory]

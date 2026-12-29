@@ -18,12 +18,12 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 **Issue:** Two things a hand-edited config could do without anyone noticing. (1) A config with no `PacketsLog` line turned packet logging ON: the proxy's fallback for a missing line was `true`, while the shipped config says `false` and the launcher shows a missing line as off. Such a config wrote captures every session, two files per session since the server side is captured as well. (2) The launcher shows the stock vmangos protocol as Standard vMaNGOS. The config value for it is `Generic`, and anything else ran as Kronos, so a player who typed `Standard` got the Kronos protocol on a vmangos server.
 
 **Change:**
-- `Configuration/Settings.cs`: a missing `PacketsLog` line means off (`PacketsLogDefault`). A line that says true or false is read as before.
+- `Configuration/Settings.cs`: a missing `PacketsLog` line means off (`PacketsLogDefault`). A line that says true or false is read as before. A value that is neither (empty, `1`, `yes`) falls back like a missing line, so it means off now too, with the console warning it always had.
 - `Configuration/Settings.cs`: `ParseServerType` reads `Standard` as `Generic`, in any case. `Kronos`, any other value and a missing line stay Kronos. The launcher keeps writing `Generic`.
 - `HermesProxy.config` and `docs/configuration.md` say both.
 - Both protocols: this is how the config is read, before any connection.
 
-**Verification:** `ConfigHandEditTests` (13): a config without the line reads as off through the real config reader, a line is read as written, `Generic` and `Standard` in several spellings give the vmangos protocol, and `Kronos`, an empty value, another word and no value give Kronos. Not checked in game: nothing changes for a config that has a `PacketsLog` line and says `Kronos` or `Generic`, which is every config the launcher or the installer wrote.
+**Verification:** `ConfigHandEditTests` (17): a config without the line reads as off through the real config reader, a line is read as written, a value that is neither true nor false reads as off, `Generic` and `Standard` in several spellings give the vmangos protocol, and `Kronos`, an empty value, another word and no value give Kronos. Not checked in game: nothing changes for a config that has a `PacketsLog` line and says `Kronos` or `Generic`, which is every config the launcher or the installer wrote.
 
 ## 2026-12-21 — Inspect shows a weapon's temporary enchant; a dismissed demon makes its sound
 
