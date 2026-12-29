@@ -110,7 +110,7 @@ public class DuelResponse : ClientPacket
 
 public class DuelCountdown : ServerPacket, ISpanWritable
 {
-    public DuelCountdown() : base(Opcode.SMSG_DUEL_COUNTDOWN) { }
+    public DuelCountdown() : base(Opcode.SMSG_DUEL_COUNTDOWN, ConnectionType.Instance) { }
 
     public override void Write()
     {
