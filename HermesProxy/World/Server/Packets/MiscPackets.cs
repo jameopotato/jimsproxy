@@ -797,7 +797,7 @@ public class StandStateChange : ClientPacket
 
 public class StandStateUpdate : ServerPacket, ISpanWritable
 {
-    public StandStateUpdate() : base(Opcode.SMSG_STAND_STATE_UPDATE) { }
+    public StandStateUpdate() : base(Opcode.SMSG_STAND_STATE_UPDATE, ConnectionType.Instance) { }
 
     public override void Write()
     {

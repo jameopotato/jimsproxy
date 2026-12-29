@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using HermesProxy.World;
 using HermesProxy.World.Client;
 using HermesProxy.World.Enums;
+using HermesProxy.World.Objects;
 using Xunit;
 
 namespace HermesProxy.Tests.World;
@@ -26,7 +27,6 @@ internal static class UnitScaleTestData
             GameData.LoadCreatureDisplayInfo();
             GameData.LoadCreatureModelCollisionHeights(Path.Combine("CSV", "CreatureModelCollisionHeightsModern1.csv"));
             GameData.LoadCreatureFamilies();
-            GameData.LoadVanillaCreatureModelScales();
             GameData.LoadCreatureDisplayInfoHotfixes(Path.Combine("CSV", "Hotfix", "CreatureDisplayInfo1.csv"));
             GameData.LoadCreatureDisplayInfoExtraHotfixes(Path.Combine("CSV", "Hotfix", "CreatureDisplayInfoExtra1.csv"));
             UnitScale.LoadClientData("CSV", 1);
@@ -182,8 +182,7 @@ public class UnitScaleTests
     }
 
     // The handler-level path: the factor inputs read from the proxy's copy of the unit's
-    // 1.12 fields, the way UpdateHandler and the collision-height packet use them. v1
-    // translates players and humanoid NPCs only; every other unit gets the server's scale.
+    // 1.12 fields, the way UpdateHandler and the collision-height packet use them.
     [Fact]
     public void ComputeClientUnitScale_FromLegacyFields()
     {
@@ -194,23 +193,66 @@ public class UnitScaleTests
         Assert.Equal(1.0f, sent, Eps);
         Assert.Equal(1.5f, factor, Eps);
 
-        // A humanoid NPC (a character-model display): translated, no template needed.
+        // A humanoid NPC (a character-model display) never has a family: no template needed.
         var gnomeNpc = Fields((Idx(ObjectField.OBJECT_FIELD_ENTRY), new UpdateField(9_999_778)),
                               (Idx(ObjectField.OBJECT_FIELD_SCALE_X), new UpdateField(1.15f)),
                               (Idx(UnitField.UNIT_FIELD_DISPLAYID), new UpdateField(1832)),
                               (Idx(UnitField.UNIT_FIELD_LEVEL), new UpdateField(30)));
-        Assert.True(WorldClient.IsTranslatedUnit(WorldClient.ResolveUnitScaleInputs(ObjectType.Unit, gnomeNpc)));
+        WorldClient.ResolveUnitScaleInputs(ObjectType.Unit, gnomeNpc, out uint gnomeEntry, out bool gnomeTemplateKnown);
+        Assert.Equal(9_999_778u, gnomeEntry);
+        Assert.True(gnomeTemplateKnown);
         Assert.Equal(1.0f, WorldClient.ComputeClientUnitScale(ObjectType.Unit, gnomeNpc, out float gnomeFactor), Eps);
         Assert.Equal(1.15f, gnomeFactor, Eps);
 
-        // A beast (no Extra row): outside v1, the server's scale goes through unchanged.
-        var bat = Fields((Idx(ObjectField.OBJECT_FIELD_ENTRY), new UpdateField(9_999_777)),
-                         (Idx(ObjectField.OBJECT_FIELD_SCALE_X), new UpdateField(0.15f)),
+        // A beast whose template the proxy has not seen: sized by its display for now, and the
+        // caller is told to ask for the template.
+        const uint batEntry = 9_999_777;
+        var bat = Fields((Idx(ObjectField.OBJECT_FIELD_ENTRY), new UpdateField(batEntry)),
+                         (Idx(ObjectField.OBJECT_FIELD_SCALE_X), new UpdateField(0.43f)),
                          (Idx(UnitField.UNIT_FIELD_DISPLAYID), new UpdateField(4734)),
                          (Idx(UnitField.UNIT_FIELD_LEVEL), new UpdateField(20)));
-        Assert.False(WorldClient.IsTranslatedUnit(WorldClient.ResolveUnitScaleInputs(ObjectType.Unit, bat)));
-        Assert.Equal(0.15f, WorldClient.ComputeClientUnitScale(ObjectType.Unit, bat, out float batFactor), Eps);
-        Assert.Equal(1.0f, batFactor, Eps);
+        GameData.CreatureTemplates.TryRemove(batEntry, out _);
+        var unknown = WorldClient.ResolveUnitScaleInputs(ObjectType.Unit, bat, out _, out bool batTemplateKnown);
+        Assert.False(batTemplateKnown);
+        Assert.Equal(0, unknown.FamilyId);
+        Assert.Equal(0.43f / 0.15f, WorldClient.ComputeClientUnitScale(ObjectType.Unit, bat, out float batFactor), Eps);
+        Assert.Equal(0.15f, batFactor, Eps);
+
+        // The same beast once its template is known: the bat family's level scale is larger than
+        // the display's 0.15, the client uses it, and the proxy divides by it.
+        GameData.StoreCreatureTemplate(batEntry, new CreatureTemplate { Family = 24 });
+        try
+        {
+            var known = WorldClient.ResolveUnitScaleInputs(ObjectType.Unit, bat, out _, out batTemplateKnown);
+            Assert.True(batTemplateKnown);
+            Assert.Equal(24, known.FamilyId);
+            Assert.False(known.IsPet);
+            float familyScale = 0.4f + 0.3f * 19f / 59f;
+            Assert.Equal(0.43f / familyScale, WorldClient.ComputeClientUnitScale(ObjectType.Unit, bat, out batFactor), Eps);
+            Assert.Equal(familyScale, batFactor, Eps);
+
+            // Tamed: a pet number makes the client take the family scale whatever the display says.
+            bat[Idx(UnitField.UNIT_FIELD_PETNUMBER)] = new UpdateField(113);
+            Assert.True(WorldClient.ResolveUnitScaleInputs(ObjectType.Unit, bat, out _, out _).IsPet);
+        }
+        finally
+        {
+            GameData.CreatureTemplates.TryRemove(batEntry, out _);
+        }
+    }
+
+    // The proxy asks the server for a creature template once, and again only when the answer
+    // is overdue (a lost answer must not leave the entry without its family for the session).
+    [Fact]
+    public void CreatureTemplateQuery_OncePerEntryUntilTheAnswerIsOverdue()
+    {
+        var asked = new Dictionary<uint, long>();
+        Assert.True(WorldClient.ShouldQueryCreatureTemplate(asked, 2773, 10_000));
+        asked[2773] = 10_000;
+        Assert.False(WorldClient.ShouldQueryCreatureTemplate(asked, 2773, 10_000 + 200));
+        Assert.False(WorldClient.ShouldQueryCreatureTemplate(asked, 2773, 10_000 + WorldClient.UnitScaleQueryRetryMs - 1));
+        Assert.True(WorldClient.ShouldQueryCreatureTemplate(asked, 2773, 10_000 + WorldClient.UnitScaleQueryRetryMs));
+        Assert.True(WorldClient.ShouldQueryCreatureTemplate(asked, 7442, 10_000 + 200)); // another entry
     }
 
     private static int Idx<T>(T field) where T : Enum
@@ -242,13 +284,10 @@ public class UnitScaleWriteAuditTests
     // file -> how many writes it may hold.
     private static readonly Dictionary<string, int> AllowedObjectScaleWrites = new()
     {
-        // The 1.12 value for every object, then the May 2026 pet and NPC branches (held until
-        // the v2 translation covers creatures with a family and pets).
-        ["UpdateHandler.cs"] = 3,
-        // The May 2026 pet re-emit after the creature query answer.
-        ["QueryHandler.cs"] = 1,
-        // TranslateUnitScale.
-        ["UnitScaleHandler.cs"] = 1,
+        // The 1.12 value for every object (a unit's is then replaced by TranslateUnitScale).
+        ["UpdateHandler.cs"] = 1,
+        // TranslateUnitScale, and the re-send when a creature template arrives.
+        ["UnitScaleHandler.cs"] = 2,
     };
 
     private static readonly Dictionary<string, int> AllowedDisplayScaleWrites = new()

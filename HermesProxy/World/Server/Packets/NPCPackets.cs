@@ -419,7 +419,7 @@ class TrainerBuySpell : ClientPacket
 
 class TrainerBuyFailed : ServerPacket, ISpanWritable
 {
-    public TrainerBuyFailed() : base(Opcode.SMSG_TRAINER_BUY_FAILED) { }
+    public TrainerBuyFailed() : base(Opcode.SMSG_TRAINER_BUY_FAILED, ConnectionType.Instance) { }
 
     public override void Write()
     {
@@ -446,7 +446,7 @@ class TrainerBuyFailed : ServerPacket, ISpanWritable
 
 class RespecWipeConfirm : ServerPacket, ISpanWritable
 {
-    public RespecWipeConfirm() : base(Opcode.SMSG_RESPEC_WIPE_CONFIRM) { }
+    public RespecWipeConfirm() : base(Opcode.SMSG_RESPEC_WIPE_CONFIRM, ConnectionType.Instance) { }
 
     public override void Write()
     {

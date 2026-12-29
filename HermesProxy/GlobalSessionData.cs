@@ -20,14 +20,6 @@ using System;
 
 namespace HermesProxy;
 
-public sealed record PendingPetScale(
-    WowGuid128 Guid,
-    uint Entry,
-    uint DisplayId,
-    float RawScale,
-    float Cms,
-    bool IsWarlockPet);
-
 public class PlayerCache
 {
     public string? Name;
@@ -43,6 +35,8 @@ public sealed class OwnCharacterInfo : PlayerCache
     public WowGuid128 CharacterGuid;
     public Realm Realm = null!;
     public ulong LastLoginUnixSec;
+    // The server's character list marked this character as never having entered the world.
+    public bool FirstLogin;
 }
 
 public sealed class TradeSession
@@ -640,10 +634,14 @@ public sealed class GameSessionData
     public long QuestQueryLastRefillMs = 0;
     public int QuestQueryDrainerRunning = 0;
     public readonly object QuestQueryBucketLock = new();
-    // JimsProxy (pet-scale-resolve-race): Pet GUIDs whose first SCALE_X arrived
-    // before SMSG_QUERY_CREATURE_RESPONSE landed.
-    public Dictionary<WowGuid128, PendingPetScale> PetScaleResolvePending = new();
-    public HashSet<uint> PetScaleProxyQueriedEntries = new();
+    // JimsProxy (unit-scale): units sized before the proxy knew their creature's family
+    // (unit -> entry), re-sent when the creature query answer arrives; and the entries the
+    // proxy has asked about and not had an answer for yet (entry -> Environment.TickCount64
+    // of the ask), so a lost answer can be asked again.
+    public Dictionary<WowGuid128, uint> UnitScaleTemplatePending = new();
+    public Dictionary<uint, long> UnitScaleQueriedEntries = new();
+    // Displays the client's tables do not hold, logged once each per session.
+    public HashSet<uint> UnitScaleUnknownDisplaysLogged = new();
     // JimsProxy: per-(caster, spell) timestamp of the last forwarded SMSG_SPELL_FAILED_OTHER,
     // used to dedupe Kronos's auto-cast retry storm. Pet auto-cast can fire 5+/sec when the
     // target is out of range or being killed, each emitting a fresh SPELL_FAILED_OTHER. The
@@ -1898,6 +1896,56 @@ public sealed class GameSessionData
         }
         return WowGuid64.Empty;
     }
+    // JimsProxy (#580): the enchant ids on the player's equipped items, for the synthesized
+    // character-sheet stats.
+    //  - The permanent and the temporary enchant come from the player's own visible item fields.
+    //    The server updates those in the player's update when an enchant is applied or runs out,
+    //    which is the update that triggers the synthesis, so they are current at that moment.
+    //  - The enchants behind a random property ("of Healing") are not in the visible item
+    //    fields; they are the item object's remaining enchantment slots, fixed when the item was
+    //    made.
+    public List<uint> GetEquippedItemEnchantIds()
+    {
+        var ids = new List<uint>();
+        var player = GetCachedObjectFieldsLegacy(CurrentPlayerGuid);
+        if (player == null)
+            return ids;
+
+        int visibleItem = LegacyVersion.GetUpdateField(PlayerField.PLAYER_VISIBLE_ITEM_1_0);
+        int visibleItemSize = LegacyVersion.AddedInVersion(Enums.ClientVersionBuild.V2_0_1_6180) ? 16 : 12;
+        int itemEnchantment = LegacyVersion.GetUpdateField(ItemField.ITEM_FIELD_ENCHANTMENT);
+        const int permanentAndTemporary = 2;
+        const int enchantmentSlots = 7;
+        const int fieldsPerEnchantment = 3;
+
+        for (int slot = 0; slot < 19; slot++)
+        {
+            if (visibleItem >= 0)
+            {
+                for (int e = 0; e < permanentAndTemporary; e++)
+                {
+                    if (player.TryGetValue(visibleItem + slot * visibleItemSize + 1 + e, out var value) && value.UInt32Value != 0)
+                        ids.Add(value.UInt32Value);
+                }
+            }
+
+            if (itemEnchantment < 0)
+                continue;
+            var itemGuid = GetInventorySlotItem(slot);
+            if (itemGuid == WowGuid64.Empty)
+                continue;
+            var item = GetCachedObjectFieldsLegacy(itemGuid.To128(this));
+            if (item == null)
+                continue;
+            for (int e = permanentAndTemporary; e < enchantmentSlots; e++)
+            {
+                if (item.TryGetValue(itemEnchantment + e * fieldsPerEnchantment, out var value) && value.UInt32Value != 0)
+                    ids.Add(value.UInt32Value);
+            }
+        }
+        return ids;
+    }
+
     public WowGuid64 GetInventorySlotItem(byte containerSlot, byte slot)
     {
         // Main backpack: read directly from player inventory fields
@@ -4829,6 +4877,25 @@ public class GlobalSessionData
     public volatile bool WorldClientNeedsRecreateOnNextLogin;
     public volatile bool IsInCharacterSelect;
     public SniffFile ModernSniff = null!;
+    // JimsProxy (server-side packet log): the proxy <-> 1.12 server leg, written by WorldClient
+    // under the same PacketsLog setting as ModernSniff. The lock only guards creating and
+    // retiring the file (the receive loop and any sender can both be first). It is static so
+    // it exists even for a session object built without running field initializers (tests).
+    public SniffFile LegacySniff = null!;
+    public static readonly System.Threading.Lock LegacySniffLock = new();
+
+    // Ends the current server-side capture file. The next server-side packet starts a new one,
+    // the way a new client-side file starts after ModernSniff is closed.
+    public void CloseLegacySniff()
+    {
+        SniffFile? sniff;
+        lock (LegacySniffLock)
+        {
+            sniff = LegacySniff;
+            LegacySniff = null!;
+        }
+        sniff?.CloseFile();
+    }
 
     public Dictionary<string, WowGuid128> GuildsByName = [];
     public Dictionary<uint, List<string>> GuildRanks = [];
@@ -5640,6 +5707,7 @@ public class GlobalSessionData
             ModernSniff.CloseFile();
             ModernSniff = null!;
         }
+        CloseLegacySniff();
         if (AuthClient != null)
         {
             AuthClient.Disconnect();

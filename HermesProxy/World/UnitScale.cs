@@ -38,10 +38,10 @@ namespace HermesProxy.World;
 // 1.12 size exactly, and it is what a modern server sends for the same unit (1.0 for an
 // ordinary one; for a hunter pet the family level scale the server already sent cancels).
 //
-// Scope today (v1): players and humanoid NPCs (displays built from a race model, the ones
-// with a CreatureDisplayInfoExtra row), whose factor needs no creature template. Creatures
-// with a family and pets keep the May 2026 per-case code until a v2 adds the template
-// query; the family and pet terms below are already in place for it. The Scale in the
+// Every unit goes through it: players, NPCs, pets, totems and other summons alike, and
+// the same for the unit's owner and for an onlooker. A creature's CreatureFamily comes
+// from its template; the proxy asks the server for a template it has not seen and re-sends
+// the unit's scale when the answer arrives (UnitScaleHandler.cs). The Scale in the
 // synthesized collision-height packet carries the same translated value, since it lands in
 // the same client slot as ObjectData.Scale (the last one to arrive wins).
 //
@@ -77,6 +77,7 @@ public static class UnitScale
     static FrozenDictionary<uint, ModelRow> s_models = FrozenDictionary<uint, ModelRow>.Empty;
     static FrozenDictionary<uint, DisplayRow> s_displayHotfixes = FrozenDictionary<uint, DisplayRow>.Empty;
     static FrozenDictionary<uint, DisplayRace> s_displayRaceHotfixes = FrozenDictionary<uint, DisplayRace>.Empty;
+    static FrozenDictionary<uint, int> s_entryFamilies = FrozenDictionary<uint, int>.Empty;
 
     // The tables exist for the client build (1.14.x today). Without them the proxy has no
     // way to know the client's factor and forwards SCALE_X unchanged.
@@ -104,8 +105,7 @@ public static class UnitScale
             if (File.Exists(path))
                 continue;
             // Without all four tables the proxy cannot know the client's factor; the scale then
-            // passes through as it did before this translation, and the May 2026 per-case code
-            // sizes NPCs and pets. Loud, because a shipped build must never run that way.
+            // passes through untranslated. Loud, because a shipped build must never run that way.
             Log.Print(LogType.Error, $"MISSING CSV: {path}; unit sizes are not translated. Reinstall the proxy or re-extract hermes-bundle.zip to restore missing data files");
             complete = false;
         }
@@ -148,11 +148,37 @@ public static class UnitScale
             return;
         }
 
+        LoadEntryFamilies(Path.Combine(directory, $"CreatureFamilyByEntry{LegacyVersion.ExpansionVersion}.csv"));
+
         s_displayRaces = races.ToFrozenDictionary();
         s_raceModelDisplays = raceModels.ToFrozenDictionary();
         s_models = models.ToFrozenDictionary();
         s_displays = displays.ToFrozenDictionary();
     }
+
+    // The CreatureFamily of the 1.12 creatures that have one (656 entries, from the vmangos
+    // world database via scripts/gen-creature-family-csv.py). A creature's family is in its
+    // query answer, which the proxy does not have the first time it sees an entry after a
+    // start, while the client usually does (it keeps answers across sessions). Sizing that
+    // first unit with this table's family avoids a visible resize when the answer arrives.
+    // The server's answer stays the authority: the proxy still asks, and re-sends when the
+    // answer differs.
+    static void LoadEntryFamilies(string path)
+    {
+        if (!File.Exists(path))
+        {
+            Log.Print(LogType.Error, $"MISSING CSV: {path}; a beast or pet may change size a moment after it first appears. Reinstall the proxy or re-extract hermes-bundle.zip to restore missing data files");
+            return;
+        }
+        var families = new Dictionary<uint, int>(700);
+        using var reader = Sep.Reader(o => o with { HasHeader = true }).FromFile(path);
+        foreach (var row in reader)
+            families[ParseUInt(row[0].Span)] = (int)ParseUInt(row[1].Span);
+        s_entryFamilies = families.ToFrozenDictionary();
+    }
+
+    // The family to assume for a creature whose template the proxy has not seen yet (0 = none).
+    public static int DefaultFamily(uint entry) => s_entryFamilies.GetValueOrDefault(entry);
 
     // The CreatureDisplayInfo / CreatureDisplayInfoExtra rows the proxy pushes as hotfixes
     // replace the client's own rows, so the factor must read them (GameData's hotfix loaders).

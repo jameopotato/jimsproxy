@@ -4226,17 +4226,34 @@ public partial class WorldClient
     [PacketHandler(Opcode.SMSG_SPELL_OR_DAMAGE_IMMUNE)]
     void HandleSpellOrDamageImmune(WorldPacket packet)
     {
-        SendPacketToClient(ParseSpellOrDamageImmune(packet, GetSession().GameState));
+        SendPacketToClient(ParseSpellOrDamageImmune(packet, GetSession().GameState, Framework.Settings.ServerType));
     }
 
-    internal static SpellOrDamageImmune ParseSpellOrDamageImmune(WorldPacket packet, GameSessionData gameState)
+    internal static SpellOrDamageImmune ParseSpellOrDamageImmune(WorldPacket packet, GameSessionData gameState, Framework.ServerFork serverType)
     {
         SpellOrDamageImmune immune = new();
         immune.CasterGUID = packet.ReadGuid().To128(gameState);
         immune.VictimGUID = packet.ReadGuid().To128(gameState);
         immune.SpellID = packet.ReadUInt32();
-        // The trailing byte is the log format on 1.12, not a periodic flag. The client shows the
-        // same "Immune" either way, so IsPeriodic stays false.
+        // The trailing byte. vmangos writes isPeriodic there since 5793125fc (2026-12-13); a build
+        // older than that writes 0. It sends this packet from two kinds of place only: a periodic
+        // effect ticking on an immune target (true) and a damage shield meeting an immune attacker
+        // (false). Under ServerType Generic the byte goes on as the 1.14 packet's periodic flag,
+        // which is what lets the combat log tell a periodic tick apart.
+        // What Kronos puts in that byte is not known: this packet's translation was written from
+        // Kronos captures of the client side, and read the byte as a log format after another
+        // emulator's source. Under Kronos the flag therefore stays off, and the byte is logged
+        // so that a Kronos session can show its value.
+        byte trailing = packet.CanRead() ? packet.ReadUInt8() : (byte)0;
+        immune.IsPeriodic = serverType != Framework.ServerFork.Kronos && trailing != 0;
+        if (Framework.Settings.DebugOutput)
+            Framework.Logging.Log.Event("combatlog.immune.trailing_byte", new
+            {
+                value = trailing,
+                spell_id = immune.SpellID,
+                server_type = serverType.ToString(),
+                periodic_sent = immune.IsPeriodic,
+            });
         return immune;
     }
 
@@ -4435,19 +4452,6 @@ public partial class WorldClient
         aura.AuraData.Duration = durationFull;
         aura.AuraData.Remaining = durationLeft;
 
-        if (WorldClient.ShouldDropModScaleAura(guid, (uint)aura.AuraData.SpellID))
-        {
-            Framework.Logging.Log.Event("aura.slot.dropped_mod_scale_npc", new
-            {
-                target_low = guid.GetCounter(),
-                high_type = guid.GetHighType().ToString(),
-                slot = (int)slot,
-                spell_id = aura.AuraData.SpellID,
-                source = "extra_aura_info",
-            });
-            return;
-        }
-
         AuraUpdate update = new AuraUpdate(guid, false);
         update.Auras.Add(aura);
         SendPacketToClient(update);
@@ -4640,19 +4644,6 @@ public partial class WorldClient
                         duration_source = source.ToString(),
                     });
             }
-        }
-
-        if (WorldClient.ShouldDropModScaleAura(target, spellId))
-        {
-            Framework.Logging.Log.Event("aura.slot.dropped_mod_scale_npc", new
-            {
-                target_low = target.GetCounter(),
-                high_type = target.GetHighType().ToString(),
-                slot = (int)slot,
-                spell_id = spellId,
-                source = "refresh",
-            });
-            return;
         }
 
         AuraInfo aura = new AuraInfo();

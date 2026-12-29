@@ -7,6 +7,7 @@ using HermesProxy.World.Objects;
 using nietras.SeparatedValues;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -55,7 +56,6 @@ public static partial class GameData
     public static FrozenDictionary<uint, CreatureModelCollisionHeight> CreatureModelCollisionHeights = FrozenDictionary<uint, CreatureModelCollisionHeight>.Empty;
     public static FrozenDictionary<uint, float> HotfixCreatureDisplayScales = FrozenDictionary<uint, float>.Empty;
     public static FrozenDictionary<int, CreatureFamilyData> CreatureFamilies = FrozenDictionary<int, CreatureFamilyData>.Empty;
-    public static FrozenDictionary<uint, float> VanillaCreatureModelScales = FrozenDictionary<uint, float>.Empty;
     public static FrozenDictionary<uint, uint[]> TalentRankPredecessors = FrozenDictionary<uint, uint[]>.Empty;
     public static FrozenDictionary<uint, uint[]> TalentRankSiblings = FrozenDictionary<uint, uint[]>.Empty;
     // JimsProxy (Kronos IsInWorld race defense): spell_id -> immediate predecessor rank.
@@ -123,13 +123,20 @@ public static partial class GameData
     // character-sheet stats (hit, spell hit, spell crit, +healing/+damage) could not see any set bonus
     // without this table. See GetActiveItemSetBonusSpells.
     public static FrozenDictionary<uint, ItemSetBonus[]> ItemSetBonuses = FrozenDictionary<uint, ItemSetBonus[]>.Empty;
+    // Item enchant id -> the passive spells that enchant applies while the item is worn (1.12.1
+    // SpellItemEnchantment.dbc, the "equip spell" effects). Weapon and armour enchants, oils and
+    // stones, and the enchants behind random properties ("of Healing") are all in it. See
+    // GetItemEnchantSpells and ComputeEquipmentSpellStats.
+    public static FrozenDictionary<uint, uint[]> ItemEnchantSpells = FrozenDictionary<uint, uint[]>.Empty;
     public static FrozenDictionary<uint, TaxiPath> TaxiPaths = FrozenDictionary<uint, TaxiPath>.Empty;
     public static int[,] TaxiNodesGraph = new int[250, 250];
     public static FrozenDictionary<uint /*questId*/, uint /*questBit*/> QuestBits = FrozenDictionary<uint, uint>.Empty;
 
     // From Server
     public static Dictionary<uint, ItemTemplate> ItemTemplates = [];
-    public static Dictionary<uint, CreatureTemplate> CreatureTemplates = [];
+    // Read on every unit scale update, and written by whichever session gets a creature query
+    // answer: concurrent, since one proxy process can serve more than one session.
+    public static ConcurrentDictionary<uint, CreatureTemplate> CreatureTemplates = new();
     public static Dictionary<uint, QuestTemplate> QuestTemplates = [];
     public static Dictionary<uint, string> ItemNames = [];
 
@@ -221,7 +228,7 @@ public static partial class GameData
     }
     public static void StoreCreatureTemplate(uint entry, CreatureTemplate template)
     {
-        CollectionsMarshal.GetValueRefOrAddDefault(CreatureTemplates, entry, out _) = template;
+        CreatureTemplates[entry] = template;
     }
 
     public static CreatureTemplate? GetCreatureTemplate(uint entry)
@@ -1042,7 +1049,6 @@ public static partial class GameData
             LoadCreatureDisplayInfo,
             LoadCreatureModelCollisionHeights,
             LoadCreatureFamilies,
-            LoadVanillaCreatureModelScales,
             UnitScale.LoadClientData,
             LoadTalentSpellRanks,
             LoadSpellRankChain,
@@ -1053,6 +1059,7 @@ public static partial class GameData
             LoadSpellEffectPoints,
             LoadSpellAuraEffects,
             LoadItemSetBonuses,
+            LoadItemEnchantSpells,
             LoadStackableAuras,
             LoadMountAuras,
             LoadMeleeSpells,
@@ -1654,34 +1661,6 @@ public static partial class GameData
         CreatureFamilies = dict.ToFrozenDictionary();
     }
 
-    public static float GetPetFamilyScale(int familyId)
-    {
-        if (!CreatureFamilies.TryGetValue(familyId, out var f))
-            return 1.0f;
-        return f.MaxScale;
-    }
-
-    public static void LoadVanillaCreatureModelScales()
-    {
-        var path = Path.Combine("CSV", "CreatureDisplayInfoVanilla.csv");
-        if (!File.Exists(path))
-        {
-            Log.Print(LogType.Error, $"MISSING CSV: {path} — reinstall the proxy or re-extract hermes-bundle.zip to restore missing data files");
-            return;
-        }
-        using var reader = Sep.Reader(o => o with { HasHeader = true }).FromFile(path);
-        var dict = new Dictionary<uint, float>(8500);
-        foreach (var row in reader)
-        {
-            if (!uint.TryParse(row[0].Span, out uint displayId))
-                continue;
-            if (!float.TryParse(row[1].Span, System.Globalization.CultureInfo.InvariantCulture, out float cms))
-                continue;
-            dict[displayId] = cms;
-        }
-        VanillaCreatureModelScales = dict.ToFrozenDictionary();
-    }
-
     public static void LoadTalentSpellRanks()
     {
         var path = Path.Combine("CSV", "TalentSpellRanks.csv");
@@ -1905,7 +1884,8 @@ public static partial class GameData
     // Modern client's ModDamageDonePos[] is indexed identically (0=Physical, 6=Arcane).
     public static (int? healingDone, int?[] damageDone) ComputeEquipmentSpellStats(
         int[] equippedItemIds, uint[] activeAuraSpellIds,
-        System.Collections.Generic.IReadOnlyList<uint>? setBonusSpellIds = null)
+        System.Collections.Generic.IReadOnlyList<uint>? setBonusSpellIds = null,
+        System.Collections.Generic.IReadOnlyList<uint>? equippedEnchantIds = null)
     {
         var damage = new int[7];
         int healing = 0;
@@ -1956,6 +1936,23 @@ public static partial class GameData
             {
                 if (Array.IndexOf(activeAuraSpellIds, spellId) < 0)
                     AccumulateSpellAuras(spellId, damage, ref healing, ref anyHealing, ref anyDamage);
+            }
+        }
+
+        // Enchants on the equipped items (#580): a weapon or armour enchant, an oil or a stone,
+        // and the enchants behind a random property ("of Healing"). The legacy server applies
+        // each as a passive aura with no visible slot, and no item template lists them, so a
+        // "+55 healing" weapon enchant was missing from the healing value. As with set bonuses,
+        // a spell that did reach an aura slot is already counted above.
+        if (equippedEnchantIds != null)
+        {
+            foreach (uint enchantId in equippedEnchantIds)
+            {
+                foreach (uint spellId in GetItemEnchantSpells(enchantId))
+                {
+                    if (Array.IndexOf(activeAuraSpellIds, spellId) < 0)
+                        AccumulateSpellAuras(spellId, damage, ref healing, ref anyHealing, ref anyDamage);
+                }
             }
         }
 
@@ -2104,6 +2101,38 @@ public static partial class GameData
             }
         }
     }
+
+    // JimsProxy (#580): CSV/ItemEnchantSpells1.csv is the "equip spell" effects of the 1.12.1 client's
+    // SpellItemEnchantment.dbc, one row per enchant and spell: EnchantId,SpellId. 1,390 rows over
+    // 1,325 enchants; identical to the same effects in the 1.14.2 client's table.
+    public static void LoadItemEnchantSpells()
+    {
+        if (LegacyVersion.ExpansionVersion != 1)
+            return;
+
+        var path = Path.Combine("CSV", $"ItemEnchantSpells{LegacyVersion.ExpansionVersion}.csv");
+        if (!File.Exists(path))
+            return;
+
+        using var reader = Sep.Reader(o => o with { HasHeader = true }).FromFile(path);
+
+        var byEnchant = new Dictionary<uint, List<uint>>();
+        foreach (var row in reader)
+        {
+            uint enchantId = uint.Parse(row[0].Span);
+            uint spellId = uint.Parse(row[1].Span);
+            if (!byEnchant.TryGetValue(enchantId, out var list))
+            {
+                list = new List<uint>(2);
+                byEnchant[enchantId] = list;
+            }
+            list.Add(spellId);
+        }
+        ItemEnchantSpells = byEnchant.ToFrozenDictionary(kv => kv.Key, kv => kv.Value.ToArray());
+    }
+
+    public static ReadOnlySpan<uint> GetItemEnchantSpells(uint enchantId) =>
+        ItemEnchantSpells.TryGetValue(enchantId, out var spells) ? spells : ReadOnlySpan<uint>.Empty;
 
     // JimsProxy: CSV/ItemSetSpells1.csv is the 1.12.1 client's ItemSet.dbc (patch-2.MPQ) flattened to
     // one row per set spell: ItemSetId,SpellId,Threshold,RequiredSkill,RequiredSkillRank. 471 rows over

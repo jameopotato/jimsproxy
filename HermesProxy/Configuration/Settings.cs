@@ -33,6 +33,10 @@ public static class Settings
     public static int InstancePort;
     public static bool DebugOutput;
     public static bool PacketsLog;
+    // What a config without a PacketsLog line means: off. It used to mean on, while the shipped
+    // config and the launcher both treat a missing line as off, so a config that lost the line
+    // captured every session unnoticed.
+    internal const bool PacketsLogDefault = false;
     public static bool SpanStatsLog;
     // JimsProxy: structured JSONL diagnostic logging
     public static bool StructuredLog;
@@ -307,6 +311,13 @@ public static class Settings
     // Default Kronos since this launcher is built for Kronos.
     public static ServerFork ServerType = ServerFork.Kronos;
 
+    // JimsProxy (#584, nameplate distance for every character): above 0, each character gets
+    // `SET nameplateMaxDistance "<value>"` in its stored per-character settings at login (see
+    // World/Server/PerCharacterConfigCache.cs). The game keeps this setting per character and
+    // refuses it from macros and the chat line, so the launcher's Nameplates option cannot reach
+    // a character any other way. 0 (the default) leaves the stored settings alone.
+    public static int NameplateMaxDistance;
+
     // JimsProxy (client-socket delivery restore, 2026-07-25): TCP_NODELAY on the CLIENT-facing world
     // sockets. TRUE restores the original design: HermesProxy applied NoDelay=true at birth
     // (WorldSocketManager, ratkosrb 2022-02) until upstream's 2022-11-26 "Cleanup service start
@@ -321,6 +332,14 @@ public static class Settings
     // socket is unaffected either way — it has its own explicit NoDelay=true (WorldClient).
     // Default-init true so paths that bypass LoadAndVerifyFrom get the restored behavior.
     public static bool ClientTcpNoDelay = true;
+
+    // "Generic" is the config value for stock vmangos. "Standard" means the same: it is the word
+    // the launcher shows for that protocol, so a player may type it. Case does not matter. Anything
+    // else, or no line at all, is Kronos.
+    internal static ServerFork ParseServerType(string? value)
+        => value != null && (value.Equals("Generic", StringComparison.OrdinalIgnoreCase)
+                             || value.Equals("Standard", StringComparison.OrdinalIgnoreCase))
+            ? ServerFork.Generic : ServerFork.Kronos;
 
     public static bool LoadAndVerifyFrom(ConfigurationParser config)
     {
@@ -341,7 +360,7 @@ public static class Settings
         RealmPort = config.GetInt("RealmPort", 8084);
         InstancePort = config.GetInt("InstancePort", 8086);
         DebugOutput = config.GetBoolean("DebugOutput", false);
-        PacketsLog = config.GetBoolean("PacketsLog", true);
+        PacketsLog = config.GetBoolean("PacketsLog", PacketsLogDefault);
         SpanStatsLog = config.GetBoolean("SpanStatsLog", false);
         // JimsProxy: structured logging defaults on; toggle VerboseLog to enable per-packet Verbose console output
         StructuredLog = config.GetBoolean("StructuredLog", true);
@@ -383,9 +402,8 @@ public static class Settings
         HealCommAnnounceSpellId = config.GetBoolean("HealCommAnnounceSpellId", false);
         SpellQueueWindowMs = Math.Clamp(config.GetInt("SpellQueueWindowMs", 400), 0, 1300);
         ThreatEngine = config.GetBoolean("ThreatEngine", false);
-        var serverTypeStr = config.GetString("ServerType", "Kronos");
-        ServerType = serverTypeStr.Equals("Generic", StringComparison.OrdinalIgnoreCase)
-            ? ServerFork.Generic : ServerFork.Kronos;
+        ServerType = ParseServerType(config.GetString("ServerType", "Kronos"));
+        NameplateMaxDistance = Math.Max(0, config.GetInt("NameplateMaxDistance", 0));
         Log.StructuredLogEnabled = StructuredLog;
         Log.VerboseLogEnabled = VerboseLog;
         // Open the JSONL file now so session.start's payload can include the full path.
