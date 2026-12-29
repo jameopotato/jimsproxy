@@ -3893,6 +3893,15 @@ WowGuid128 charmedBy = GetGuidValue(updates, UnitField.UNIT_FIELD_CHARMEDBY).To1
                 updateData.UnitData.AttackPowerModNeg = (updates[UNIT_FIELD_ATTACK_POWER_MODS].Int32Value & 0xFFFF);
                 updateData.UnitData.AttackPowerModPos = ((updates[UNIT_FIELD_ATTACK_POWER_MODS].Int32Value >> 16) & 0xFFFF);
             }
+            // The melee attack power multiplier (a percentage effect on attack power, such as the
+            // orc racial Blood Fury). It is a 1.12 field and the 1.14 writer already sends it when
+            // set; it was never read, so the client's copy stayed at its default. The ranged
+            // multiplier below was read all along.
+            int UNIT_FIELD_ATTACK_POWER_MULTIPLIER = LegacyVersion.GetUpdateField(UnitField.UNIT_FIELD_ATTACK_POWER_MULTIPLIER);
+            if (UNIT_FIELD_ATTACK_POWER_MULTIPLIER >= 0 && updateMaskArray[UNIT_FIELD_ATTACK_POWER_MULTIPLIER])
+            {
+                updateData.UnitData.AttackPowerMultiplier = updates[UNIT_FIELD_ATTACK_POWER_MULTIPLIER].FloatValue;
+            }
             int UNIT_FIELD_RANGED_ATTACK_POWER = LegacyVersion.GetUpdateField(UnitField.UNIT_FIELD_RANGED_ATTACK_POWER);
             if (UNIT_FIELD_RANGED_ATTACK_POWER >= 0 && updateMaskArray[UNIT_FIELD_RANGED_ATTACK_POWER])
             {

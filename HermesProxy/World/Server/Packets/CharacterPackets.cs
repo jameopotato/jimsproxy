@@ -282,6 +282,25 @@ public class AccountCharacterListEntry
     public uint Unk;
 }
 
+// The 1.14 character screen lets the player drag characters into another order and sends the
+// new positions with this. A 1.12 server has no such request, so the proxy keeps the order itself.
+public class ReorderCharacters : ClientPacket
+{
+    public ReorderCharacters(WorldPacket packet) : base(packet) { }
+
+    public override void Read()
+    {
+        uint count = _worldPacket.ReadBits<uint>(9);
+        for (uint i = 0; i < count; i++)
+        {
+            WowGuid128 guid = _worldPacket.ReadPackedGuid128();
+            Positions[guid] = _worldPacket.ReadUInt8();
+        }
+    }
+
+    public Dictionary<WowGuid128, byte> Positions = new();
+}
+
 public class GetAccountCharacterListRequest : ClientPacket
 {
     public GetAccountCharacterListRequest(WorldPacket packet) : base(packet) { }
