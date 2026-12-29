@@ -7,6 +7,7 @@ using HermesProxy.World.Objects;
 using nietras.SeparatedValues;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -55,7 +56,6 @@ public static partial class GameData
     public static FrozenDictionary<uint, CreatureModelCollisionHeight> CreatureModelCollisionHeights = FrozenDictionary<uint, CreatureModelCollisionHeight>.Empty;
     public static FrozenDictionary<uint, float> HotfixCreatureDisplayScales = FrozenDictionary<uint, float>.Empty;
     public static FrozenDictionary<int, CreatureFamilyData> CreatureFamilies = FrozenDictionary<int, CreatureFamilyData>.Empty;
-    public static FrozenDictionary<uint, float> VanillaCreatureModelScales = FrozenDictionary<uint, float>.Empty;
     public static FrozenDictionary<uint, uint[]> TalentRankPredecessors = FrozenDictionary<uint, uint[]>.Empty;
     public static FrozenDictionary<uint, uint[]> TalentRankSiblings = FrozenDictionary<uint, uint[]>.Empty;
     // JimsProxy (Kronos IsInWorld race defense): spell_id -> immediate predecessor rank.
@@ -129,7 +129,9 @@ public static partial class GameData
 
     // From Server
     public static Dictionary<uint, ItemTemplate> ItemTemplates = [];
-    public static Dictionary<uint, CreatureTemplate> CreatureTemplates = [];
+    // Read on every unit scale update, and written by whichever session gets a creature query
+    // answer: concurrent, since one proxy process can serve more than one session.
+    public static ConcurrentDictionary<uint, CreatureTemplate> CreatureTemplates = new();
     public static Dictionary<uint, QuestTemplate> QuestTemplates = [];
     public static Dictionary<uint, string> ItemNames = [];
 
@@ -221,7 +223,7 @@ public static partial class GameData
     }
     public static void StoreCreatureTemplate(uint entry, CreatureTemplate template)
     {
-        CollectionsMarshal.GetValueRefOrAddDefault(CreatureTemplates, entry, out _) = template;
+        CreatureTemplates[entry] = template;
     }
 
     public static CreatureTemplate? GetCreatureTemplate(uint entry)
@@ -1042,7 +1044,6 @@ public static partial class GameData
             LoadCreatureDisplayInfo,
             LoadCreatureModelCollisionHeights,
             LoadCreatureFamilies,
-            LoadVanillaCreatureModelScales,
             UnitScale.LoadClientData,
             LoadTalentSpellRanks,
             LoadSpellRankChain,
@@ -1652,34 +1653,6 @@ public static partial class GameData
             dict.Add(id, new CreatureFamilyData(id, minScale, minScaleLevel, maxScale, maxScaleLevel));
         }
         CreatureFamilies = dict.ToFrozenDictionary();
-    }
-
-    public static float GetPetFamilyScale(int familyId)
-    {
-        if (!CreatureFamilies.TryGetValue(familyId, out var f))
-            return 1.0f;
-        return f.MaxScale;
-    }
-
-    public static void LoadVanillaCreatureModelScales()
-    {
-        var path = Path.Combine("CSV", "CreatureDisplayInfoVanilla.csv");
-        if (!File.Exists(path))
-        {
-            Log.Print(LogType.Error, $"MISSING CSV: {path} — reinstall the proxy or re-extract hermes-bundle.zip to restore missing data files");
-            return;
-        }
-        using var reader = Sep.Reader(o => o with { HasHeader = true }).FromFile(path);
-        var dict = new Dictionary<uint, float>(8500);
-        foreach (var row in reader)
-        {
-            if (!uint.TryParse(row[0].Span, out uint displayId))
-                continue;
-            if (!float.TryParse(row[1].Span, System.Globalization.CultureInfo.InvariantCulture, out float cms))
-                continue;
-            dict[displayId] = cms;
-        }
-        VanillaCreatureModelScales = dict.ToFrozenDictionary();
     }
 
     public static void LoadTalentSpellRanks()
