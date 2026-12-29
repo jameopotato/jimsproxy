@@ -179,7 +179,8 @@ public class PlayerClassOnSightTests
 
     // JimsProxy (level on sight): a player's level field is kept as race, class and sex are. The
     // level on record is what the answer to the client's name query carries; a level the proxy
-    // did not know went out as 1, and it knew one only for own characters and guild members.
+    // did not know went out as 1, and it knew one only for own characters, guild members and
+    // players a /who had listed.
     [Fact]
     public void PlayerSeen_IsRememberedWithTheirLevel()
     {

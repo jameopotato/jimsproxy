@@ -15,7 +15,7 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ## 2026-12-21 — Remember another player's level from seeing them
 
-**Issue:** The 1.14 answer to a name query carries the player's level; the 1.12 one does not, so the proxy fills it from its own record of that player and sends 1 when it has none. It had a level only for the player's own characters and for guild members, so the answer for anyone else said level 1. Race, class and sex are already taken from the player's own data when they come into view ("class on sight"); the level was not. vmangos/HermesProxy keeps it (e01fca1d). Nobody has reported anything, and no visible effect is known.
+**Issue:** The 1.14 answer to a name query carries the player's level; the 1.12 one does not, so the proxy fills it from its own record of that player and sends 1 when it has none. It had a level only for the player's own characters, for guild members and for players a /who had listed, so the answer for anyone else said level 1. Race, class and sex are already taken from the player's own data when they come into view ("class on sight"); the level was not. vmangos/HermesProxy keeps it (e01fca1d). Nobody has reported anything, and no visible effect is known.
 
 **Change:** `World/Client/PacketHandlers/UpdateHandler.cs`: when a player's level field arrives (on sight, or when they gain a level in view) it is stored in the player cache beside race, class and sex. Both protocols: it is an ordinary 1.12 player field.
 

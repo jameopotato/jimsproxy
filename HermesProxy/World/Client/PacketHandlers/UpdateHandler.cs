@@ -3071,7 +3071,7 @@ WowGuid128 charmedBy = GetGuidValue(updates, UnitField.UNIT_FIELD_CHARMEDBY).To1
                 // arrives, as race, class and sex are (class on sight, below). The level on
                 // record is what the answer to the client's name query carries, and a level the
                 // proxy did not know went out as 1. It knew one only for the player's own
-                // characters and for guild members.
+                // characters, for guild members and for players a /who had listed.
                 int seenLevel = updates[UNIT_FIELD_LEVEL].Int32Value;
                 if (guid.IsPlayer() && seenLevel > 0 && seenLevel <= byte.MaxValue)
                     GetSession().GameState.UpdatePlayerCache(guid, new PlayerCache { Level = (byte)seenLevel });
