@@ -229,6 +229,7 @@ public class PacketConnectionTableTests
         [typeof(PetActionSound)] = ConnectionType.Instance,                        // SMSG_PET_ACTION_SOUND
         [typeof(PetCastFailed)] = ConnectionType.Instance,                         // SMSG_PET_CAST_FAILED
         [typeof(PetClearSpells)] = ConnectionType.Instance,                        // SMSG_PET_CLEAR_SPELLS
+        [typeof(PetDismissSound)] = ConnectionType.Instance,                       // SMSG_PET_DISMISS_SOUND
         [typeof(PetGuids)] = ConnectionType.Instance,                              // SMSG_PET_GUIDS
         [typeof(PetitionRenameGuildResponse)] = ConnectionType.Realm,              // SMSG_PETITION_RENAME_GUILD_RESPONSE
         [typeof(PetitionSignResults)] = ConnectionType.Realm,                      // SMSG_PETITION_SIGN_RESULTS

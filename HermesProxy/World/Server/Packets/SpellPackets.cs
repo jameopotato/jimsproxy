@@ -2470,7 +2470,7 @@ public class SpellMissLog : ServerPacket
 
 public class ProcResist : ServerPacket
 {
-    public ProcResist() : base(Opcode.SMSG_PROC_RESIST, ConnectionType.Instance) { } // Realm, as native
+    public ProcResist() : base(Opcode.SMSG_PROC_RESIST, ConnectionType.Instance) { }
 
     public override void Write()
     {

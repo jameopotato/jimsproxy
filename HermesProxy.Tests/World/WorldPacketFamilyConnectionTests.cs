@@ -148,14 +148,15 @@ public class WorldPacketFamilyConnectionTests
         );
     }
 
-    // The pet sound with the rest of the pet's packets.
+    // The pet sounds with the rest of the pet's packets.
     [Fact]
     public void Pet_TravelOneConnection()
     {
         OnInstance(
             new PetSpells(),                             // already here: SMSG_PET_SPELLS_MESSAGE
             new PetClearSpells(),                        // already here: SMSG_PET_CLEAR_SPELLS
-            new PetActionSound()                         // SMSG_PET_ACTION_SOUND
+            new PetActionSound(),                        // SMSG_PET_ACTION_SOUND
+            new PetDismissSound()                        // SMSG_PET_DISMISS_SOUND (new with #605)
         );
     }
 
