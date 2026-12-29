@@ -43,6 +43,8 @@ public sealed class OwnCharacterInfo : PlayerCache
     public WowGuid128 CharacterGuid;
     public Realm Realm = null!;
     public ulong LastLoginUnixSec;
+    // The server's character list marked this character as never having entered the world.
+    public bool FirstLogin;
 }
 
 public sealed class TradeSession
