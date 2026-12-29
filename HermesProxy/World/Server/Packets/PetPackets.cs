@@ -183,6 +183,22 @@ class PetSetAction : ClientPacket
     public uint Action;
 }
 
+// The sound a summoned demon makes when its owner dismisses it. The 1.14 client wants a creature
+// display id here, where the 1.12 packet carries the model id.
+class PetDismissSound : ServerPacket
+{
+    public PetDismissSound() : base(Opcode.SMSG_PET_DISMISS_SOUND) { }
+
+    public override void Write()
+    {
+        _worldPacket.WriteUInt32(DisplayId);
+        _worldPacket.WriteVector3(Position);
+    }
+
+    public uint DisplayId;
+    public Vector3 Position;
+}
+
 class PetActionSound : ServerPacket, ISpanWritable
 {
     public PetActionSound() : base(Opcode.SMSG_PET_ACTION_SOUND) { }
