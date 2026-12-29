@@ -3,6 +3,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using System.Text;
 using HermesProxy.World;
 using HermesProxy.World.Client;
 using HermesProxy.World.Enums;
@@ -195,6 +196,90 @@ public class ServerSidePacketLogTests
             Assert.Equal(opcode, BitConverter.ToUInt32(file, p + 13));
             Assert.Equal(9197u, BitConverter.ToUInt32(file, p + 17));
             Assert.Equal(file.Length, p + 13 + 8);
+        }
+        finally
+        {
+            session.CloseLegacySniff();
+            cleanup.Dispose();
+            if (path != null && File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    // A 1.12 login packet: the build, the realm index, the account name as a zero-terminated
+    // string, the client seed and the 20-byte digest.
+    private static byte[] LoginBody(string account)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(5875u);
+        writer.Write(1u);
+        writer.Write(Encoding.ASCII.GetBytes(account));
+        writer.Write((byte)0);
+        writer.Write(0x11223344u);
+        for (int i = 0; i < 20; i++)
+            writer.Write((byte)(0xA0 + i));
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    // Captures get attached to bug reports, so the record of the login packet does not keep the
+    // account name: its bytes become X, and nothing else in the packet changes.
+    [Fact]
+    public void TheLoginAccountName_IsBlanked_AndNothingElse()
+    {
+        const string account = "TESTACCOUNT";
+        byte[] body = LoginBody(account);
+        byte[] original = (byte[])body.Clone();
+
+        WorldClient.BlankLoginAccountName(body);
+
+        int nameAt = WorldClient.LoginAccountNameOffset;
+        Assert.Equal(original.AsSpan(0, nameAt).ToArray(), body.AsSpan(0, nameAt).ToArray());
+        Assert.Equal(new string('X', account.Length), Encoding.ASCII.GetString(body, nameAt, account.Length));
+        Assert.Equal(original.AsSpan(nameAt + account.Length).ToArray(), body.AsSpan(nameAt + account.Length).ToArray());
+    }
+
+    // Through the real send path: the server receives the login packet with the real name, and
+    // the record holds the same packet with the name blanked.
+    [Fact]
+    public void TheLoginPacket_ReachesTheServerUnchanged_AndIsRecordedWithoutTheName()
+    {
+        var (wc, session, peer, cleanup) = ConnectedClient();
+        string? path = null;
+        try
+        {
+            wc.PacketsLogOverrideForTest = true;
+            const string account = "TESTACCOUNT";
+            byte[] body = LoginBody(account);
+            var packet = new WorldPacket(Opcode.CMSG_AUTH_SESSION);
+            packet.WriteBytes(body);
+
+            wc.SendPacketToServer(packet);
+
+            // What the server received: the 6-byte header, then the body with the real name.
+            byte[] wire = new byte[6 + body.Length];
+            peer.ReceiveTimeout = 5000;
+            int got = 0;
+            while (got < wire.Length)
+            {
+                int n = peer.Receive(wire, got, wire.Length - got, SocketFlags.None);
+                Assert.True(n > 0, "the connection closed before the packet arrived");
+                got += n;
+            }
+            Assert.Equal(body, wire.AsSpan(6).ToArray());
+
+            Assert.NotNull(session.LegacySniff);
+            path = session.LegacySniff.FilePath;
+            session.CloseLegacySniff();
+
+            byte[] file = File.ReadAllBytes(path!);
+            int p = HeaderSize;
+            Assert.Equal((uint)(body.Length + 4), BitConverter.ToUInt32(file, p + 9));   // opcode + body
+            byte[] expected = (byte[])body.Clone();
+            WorldClient.BlankLoginAccountName(expected);
+            Assert.Equal(expected, file.AsSpan(p + 17, body.Length).ToArray());
+            Assert.DoesNotContain(account, Encoding.ASCII.GetString(file));
         }
         finally
         {

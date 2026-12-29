@@ -439,9 +439,23 @@ public partial class WorldClient
     bool _serverSideLogFailed;
     // Test seam: lets one client log without flipping the process-wide setting under other tests.
     internal bool? PacketsLogOverrideForTest;
+    // True while server-side records are being written for this connection.
+    bool ServerSidePacketLogOn => (PacketsLogOverrideForTest ?? Framework.Settings.PacketsLog) && !_serverSideLogFailed;
+
+    // The 1.12 login packet is the build, the realm index, then the account name as a
+    // zero-terminated string. Captures get attached to bug reports, so the name is not kept:
+    // in the record its bytes are replaced with 'X' (same length, so the record still reads as
+    // a login packet). Only the record is changed, never what is sent.
+    internal const int LoginAccountNameOffset = 8;
+    internal static void BlankLoginAccountName(Span<byte> body)
+    {
+        for (int i = LoginAccountNameOffset; i < body.Length && body[i] != 0; i++)
+            body[i] = (byte)'X';
+    }
+
     private void LogServerSidePacket(uint opcode, bool toServer, ReadOnlySpan<byte> data)
     {
-        if (!(PacketsLogOverrideForTest ?? Framework.Settings.PacketsLog) || _serverSideLogFailed)
+        if (!ServerSidePacketLogOn)
             return;
 
         var session = GetSession();
@@ -468,12 +482,45 @@ public partial class WorldClient
         }
         catch (Exception ex)
         {
-            _serverSideLogFailed = true;
-            Log.Event("packetlog.server_side.failed", new
+            ServerSideLogFailed(ex);
+        }
+    }
+
+    private void ServerSideLogFailed(Exception ex)
+    {
+        _serverSideLogFailed = true;
+        // Always on: it fires only on a failure (the first capture failure of a connection).
+        Log.Event("packetlog.server_side.failed", new
+        {
+            exception_type = ex.GetType().Name,
+            message = ex.Message,
+        });
+    }
+
+    // The send-side record: the packet as it went on the wire (the opcode is in the header),
+    // except that the login packet's account name is blanked. The check comes first: GetData
+    // copies the packet, and with logging off no send pays for that. Never throws, so a capture
+    // problem cannot look like a send failure.
+    private void LogPacketSentToServer(uint opcode, WorldPacket packet)
+    {
+        if (!ServerSidePacketLogOn)
+            return;
+
+        try
+        {
+            int size = (int)packet.GetSize();
+            byte[] sent = packet.GetData();
+            if (packet.GetUniversalOpcode(false) == Opcode.CMSG_AUTH_SESSION)
             {
-                exception_type = ex.GetType().Name,
-                message = ex.Message,
-            });
+                // The record's own copy; the packet itself is never touched.
+                sent = sent.AsSpan(0, size).ToArray();
+                BlankLoginAccountName(sent);
+            }
+            LogServerSidePacket(opcode, true, sent.AsSpan(0, size));
+        }
+        catch (Exception ex)
+        {
+            ServerSideLogFailed(ex);
         }
     }
 
@@ -496,6 +543,7 @@ public partial class WorldClient
             dump.WriteHeader();
             dump.WriteServerSidePacket(0, false, data);
             dump.CloseFile();
+            // Always on: it fires only on a failure (a server packet whose handler threw).
             Log.Event("packetlog.failed_packet.saved", new
             {
                 file = dump.FilePath,
@@ -505,6 +553,7 @@ public partial class WorldClient
         }
         catch (Exception ex)
         {
+            // Always on: it fires only on a failure (that packet could not be saved).
             Log.Event("packetlog.failed_packet.save_failed", new
             {
                 exception_type = ex.GetType().Name,
@@ -670,8 +719,8 @@ public partial class WorldClient
                 _writeAttempts++;
                 _clientSocket.Send(buffer.GetData(), SocketFlags.None);
 
-                // Recorded only once it is on the wire, body exactly as sent (the opcode is in the header).
-                LogServerSidePacket(header.Opcode, true, packet.GetData().AsSpan(0, (int)packet.GetSize()));
+                // Recorded only once it is on the wire (see LogPacketSentToServer).
+                LogPacketSentToServer(header.Opcode, packet);
             }
             catch (Exception ex)
             {

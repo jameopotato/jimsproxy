@@ -338,5 +338,5 @@ Open an issue at [github.com/jameopotato/jimsproxy/issues](https://github.com/ja
 with the proxy version (`manifest.json` or the startup `Version` line), the session's
 `Logs\jimsproxy-*.jsonl`, and, on Linux or macOS, the tool and version used to run the client.
 Set `DebugOutput` to `true` and reproduce if more detail is requested; set `PacketsLog` to `true`
-only for a requested capture, then reset it. A capture is two files per session, and the
-server-side one (`legacy_*.pkt`) holds the account name, never the password.
+only for a requested capture, then reset it. A capture is two files per session. In the
+server-side one (`legacy_*.pkt`) the account name is blanked, and the password is never in it.
