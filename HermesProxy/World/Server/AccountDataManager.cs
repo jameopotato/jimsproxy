@@ -505,6 +505,8 @@ public class AccountDataManager
         }
         catch (Exception ex)
         {
+            // Always on: it fires only when the file cannot be read or written, and it is the only
+            // trace of why an order was lost.
             Framework.Logging.Log.Event("charlist.order.failed", new
             {
                 step = "stamp",
@@ -529,14 +531,20 @@ public class AccountDataManager
                 WriteCharacterListOrder(saved);
                 kept = saved.Count;
             }
-            Framework.Logging.Log.Event("charlist.order.saved", new
+            // With Debug Output only: this records an ordinary drag.
+            if (Framework.Settings.DebugOutput)
             {
-                sent = positions.Count,
-                kept,
-            });
+                Framework.Logging.Log.Event("charlist.order.saved", new
+                {
+                    sent = positions.Count,
+                    kept,
+                });
+            }
         }
         catch (Exception ex)
         {
+            // Always on: it fires only when the file cannot be read or written, and it is the only
+            // trace of why an order was lost.
             Framework.Logging.Log.Event("charlist.order.failed", new
             {
                 step = "save",
