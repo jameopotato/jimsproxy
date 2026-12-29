@@ -33,7 +33,7 @@ public partial class AuthClient
     TaskCompletionSource _hasRealmlist = null!;
     bool _realmlistRequestIsPending;
     byte[] _passwordHash = null!;
-    BigInteger _key;
+    byte[] _sessionKey = [];
     byte[] _m2 = null!;
     string _username = null!;
     string _locale = null!;
@@ -172,9 +172,11 @@ public partial class AuthClient
         return _clientSocket != null && _clientSocket.Connected;
     }
 
+    // The 40 bytes as computed, or none before a login. LegacySrp6 never returns a key with a
+    // zero top byte, so this is also what the trimmed copy returned here before would have been.
     public byte[] GetSessionKey()
     {
-        return _key.ToCleanByteArray();
+        return _sessionKey;
     }
 
     private void ConnectCallback(IAsyncResult AR)
@@ -357,141 +359,21 @@ public partial class AuthClient
         byte[] challenge_version = packet.ReadBytes(16);
         byte challenge_securityFlags = packet.ReadUInt8();
 
-        //Console.WriteLine("Received logon challenge");
-
-        BigInteger N, A, B, a, u, x, S, salt, versionChallenge, g, k;
-        k = new BigInteger(3);
-
-        #region Receive and initialize
-
-        B = challenge_B.ToBigInteger();            // server public key
-        g = challenge_g.ToBigInteger();
-        N = challenge_N.ToBigInteger();            // modulus
-        salt = challenge_salt.ToBigInteger();
-        versionChallenge = challenge_version.ToBigInteger();
-
-        //Console.WriteLine("---====== Received from server: ======---");
-        //Console.WriteLine($"B={B.ToCleanByteArray().ToHexString()}");
-        //Console.WriteLine($"N={N.ToCleanByteArray().ToHexString()}");
-        //Console.WriteLine($"salt={challenge_salt.ToHexString()}");
-        //Console.WriteLine($"versionChallenge={challenge_version.ToHexString()}");
-        #endregion
-
-        #region Hash password
-
-        x = HashAlgorithm.SHA1.Hash(challenge_salt, _passwordHash).ToBigInteger();
-
-        //Console.WriteLine("---====== shared password hash ======---");
-        //Console.WriteLine($"g={g.ToCleanByteArray().ToHexString()}");
-        //Console.WriteLine($"x={x.ToCleanByteArray().ToHexString()}");
-        //Console.WriteLine($"N={N.ToCleanByteArray().ToHexString()}");
-
-        #endregion
-
-        #region Create random key pair
-
-        var rand = System.Security.Cryptography.RandomNumberGenerator.Create();
-
-        do
+        // JimsProxy (login maths): the numbers of the proof come from LegacySrp6, which picks the
+        // client's secret again until none of them has a zero byte where login servers read them
+        // differently. Before, about one login in fifty drew such a value.
+        LegacySrp6.Proof? proof = LegacySrp6.Compute(_username, _passwordHash, challenge_B, challenge_g, challenge_N, challenge_salt);
+        if (proof == null)
         {
-            byte[] randBytes = new byte[19];
-            rand.GetBytes(randBytes);
-            a = randBytes.ToBigInteger();
-
-            A = g.ModPow(a, N);
-        } while (A.ModPow(1, N) == 0);
-
-        //Console.WriteLine("---====== Send data to server: ======---");
-        //Console.WriteLine($"A={A.ToCleanByteArray().ToHexString()}");
-
-        #endregion
-
-        #region Compute session key
-
-        u = HashAlgorithm.SHA1.Hash(A.ToCleanByteArray(), B.ToCleanByteArray()).ToBigInteger();
-
-        // compute session key
-        S = ((B + k * (N - g.ModPow(x, N))) % N).ModPow(a + (u * x), N);
-        byte[] keyHash;
-        byte[] sData = S.ToCleanByteArray();
-        if (sData.Length < 32)
-        {
-            var tmpBuffer = new byte[32];
-            Buffer.BlockCopy(sData, 0, tmpBuffer, 32 - sData.Length, sData.Length);
-            sData = tmpBuffer;
+            Log.Print(LogType.Error, "Login failed. The server's challenge allows no proof.");
+            SetAuthResponse(AuthResult.FAIL_INTERNAL_ERROR);
+            return;
         }
-        byte[] keyData = new byte[40];
-        byte[] temp = new byte[16];
 
-        // take every even indices byte, hash, store in even indices
-        for (int i = 0; i < 16; ++i)
-            temp[i] = sData[i * 2];
-        keyHash = HashAlgorithm.SHA1.Hash(temp);
-        for (int i = 0; i < 20; ++i)
-            keyData[i * 2] = keyHash[i];
+        _sessionKey = proof.SessionKey;
+        _m2 = proof.ServerEvidence;
 
-        // do the same for odd indices
-        for (int i = 0; i < 16; ++i)
-            temp[i] = sData[i * 2 + 1];
-        keyHash = HashAlgorithm.SHA1.Hash(temp);
-        for (int i = 0; i < 20; ++i)
-            keyData[i * 2 + 1] = keyHash[i];
-
-        _key = keyData.ToBigInteger();
-
-        //Console.WriteLine("---====== Compute session key ======---");
-        //Console.WriteLine($"u={u.ToCleanByteArray().ToHexString()}");
-        //Console.WriteLine($"S={S.ToCleanByteArray().ToHexString()}");
-        //Console.WriteLine($"K={_key.ToCleanByteArray().ToHexString()}");
-
-        #endregion
-
-        #region Generate crypto proof
-
-        // XOR the hashes of N and g together
-        byte[] gNHash = new byte[20];
-
-        byte[] nHash = HashAlgorithm.SHA1.Hash(N.ToCleanByteArray());
-        for (int i = 0; i < 20; ++i)
-            gNHash[i] = nHash[i];
-        //Console.WriteLine($"nHash={nHash.ToHexString()}");
-
-        byte[] gHash = HashAlgorithm.SHA1.Hash(g.ToCleanByteArray());
-        for (int i = 0; i < 20; ++i)
-            gNHash[i] ^= gHash[i];
-        //Console.WriteLine($"gHash={gHash.ToHexString()}");
-
-        // hash username
-        byte[] userHash = HashAlgorithm.SHA1.Hash(Encoding.ASCII.GetBytes(_username.ToUpper()));
-
-        // our proof
-        byte[] m1Hash = HashAlgorithm.SHA1.Hash
-        (
-            gNHash,
-            userHash,
-            challenge_salt,
-            A.ToCleanByteArray(),
-            B.ToCleanByteArray(),
-            _key.ToCleanByteArray()
-        );
-
-        //Console.WriteLine("---====== Client proof: ======---");
-        //Console.WriteLine($"gNHash={gNHash.ToHexString()}");
-        //Console.WriteLine($"userHash={userHash.ToHexString()}");
-        //Console.WriteLine($"salt={challenge_salt.ToHexString()}");
-        //Console.WriteLine($"A={A.ToCleanByteArray().ToHexString()}");
-        //Console.WriteLine($"B={B.ToCleanByteArray().ToHexString()}");
-        //Console.WriteLine($"key={_key.ToCleanByteArray().ToHexString()}");
-
-        //Console.WriteLine("---====== Send proof to server: ======---");
-        //Console.WriteLine($"M={m1Hash.ToHexString()}");
-
-        // expected proof for server
-        _m2 = HashAlgorithm.SHA1.Hash(A.ToCleanByteArray(), m1Hash, keyData);
-
-        #endregion
-
-        SendLogonProof(A.ToCleanByteArray(), m1Hash, new byte[20]);
+        SendLogonProof(proof.PublicKey, proof.ClientEvidence, new byte[20]);
     }
 
     private void SendLogonProof(byte[] A, byte[] M1, byte[] crc)
