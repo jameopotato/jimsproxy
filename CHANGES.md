@@ -13,6 +13,17 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — Two proxy-internal fixes: the last-played character file, and a clock that followed the PC's date and time
+
+**Issue:** (1) The proxy saves the last character played as `realm,name,guid,lastLogin` and read it back with the last two fields swapped, so its answer to the client's "last character played" request at login carried the login time as the character's id and the id as the time. The realm and the name were read correctly, which is why the client still went straight to the right realm. No visible effect is known. A file that did not parse threw inside that login request. (2) `Time.GetMSTime()`, the "milliseconds since start" stamped into spell packets as the cast time and used for auto shot timing and for the window that drops a duplicate failure packet, was the difference of two readings of the PC's date and time. A step of that clock during a session (a time sync, a manual change) shifted every later value. Nobody has reported either.
+
+**Change:**
+- `World/Server/AccountDataManager.cs`: `ParseLastSelectedCharacter` reads the fields in the order they are written and returns no entry for anything unreadable; an empty file (the state after the entry is invalidated) no longer logs an error.
+- `Framework/Util/Time.cs`: `GetMSTime()` counts on the system's steady tick (`Environment.TickCount64` from `ApplicationStartTickCount`). The value means what it did: milliseconds since the proxy started.
+- Neither depends on the server: both are the proxy's own bookkeeping, the same under Kronos and Generic.
+
+**Verification:** `LastSelectedCharacterFileTests` (8): the fields are read in the written order; a save through the real file reads back what was saved (both fail with the old order); six unreadable forms give no entry. `SteadyClockTests` (1) pins the source of the count; a test cannot step the PC's clock. Not checked in game: nothing here is visible to a player as far as is known.
+
 ## 2026-12-21 — Packet logging also records the server side
 
 **Issue:** With `PacketsLog` on, the proxy wrote only the packets it exchanges with the game client (`PacketsLog/modern_*.pkt`). What the 1.12 server sent, and what the proxy sent it, was not recorded, so "what did the server put in that byte" could not be answered from a session once the proxy had dropped or rewritten the byte. And when a server packet made a handler fail, the log named the opcode but the bytes were gone.
