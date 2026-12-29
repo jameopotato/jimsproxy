@@ -13,6 +13,19 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-21 — The character screen remembers the order you drag your characters into
+
+**Issue:** On the 1.14 character screen a player can drag characters into another order, and the client sends the new positions with CMSG_REORDER_CHARACTERS. A 1.12 server has no such request and the proxy had no handler for it, so the order was the server's again at the next login. Seen in game, and the client's request shows as untranslated 7 times in 4 archived logs. Both other HermesProxy lines keep the order in the proxy.
+
+**Change:**
+- `World/Server/Packets/CharacterPackets.cs`: `ReorderCharacters`, the client's request (a 9-bit count, then a GUID and a position for each character).
+- `World/Server/PacketHandlers/CharacterHandler.cs`: a handler that saves the positions. Nothing is sent to the server.
+- `World/Server/AccountDataManager.cs`: the positions are kept in `AccountData/<account>/<realm>/character-order.txt`, one line per character. A later drag is laid over what is saved, because the client may send only the characters that moved. When the character list is sent, saved positions are stamped on it, and a character that is no longer on the list is dropped from the file, so a deleted character's place is not kept for whoever gets its id next. A character made after the order was set has no place yet and goes after the saved ones. A problem with the file is logged (`charlist.order.failed`, always on) and never stops the list. A drag itself is logged only with Debug Output on (`charlist.order.saved`).
+- `World/Client/PacketHandlers/CharacterHandler.cs`: the character list is stamped on its way to the client.
+- Both protocols: the order is stored by the proxy, per account and realm.
+
+**Verification:** `CharacterListOrderTests` (9): the request is read as GUIDs and positions; saved positions are stamped; a character no longer listed is dropped; one made after the order was set goes after the saved ones; a drag and a second partial drag through the real file come back on the next list; nothing saved leaves the list alone and writes no file; a damaged file is read as far as it makes sense; another realm has its own order; and through the real character list handler the list reaches the client with the saved positions (that case fails without the change). Field, 2026-12-21, Kronos: the order survived a full restart of the client. The captured request carried every character (nine) with the places 10, 20, ... 90. Reported by the maintainer on 2026-12-28 as confirmed in game: the order holds across a restart, and a character made after the order was set shows last.
+
 ## 2026-12-21 — Inspect shows a weapon's temporary enchant; a dismissed demon makes its sound
 
 **Issue:** Two small things a 1.12 client has and the 1.14 client did not get through the proxy. (1) The inspect window is built from the other player's visible item fields. The item, its random property and the permanent enchant were passed on; the temporary enchant (a poison, an oil, a sharpening stone), the visible item's third field, was not. (2) When the owner dismisses a summoned demon the server sends SMSG_PET_DISMISS_SOUND with the demon's model id and position. There was no handler, so no sound played. Neither has been reported.
