@@ -13,6 +13,28 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2026-12-28 — Login: draw the client's secret again when a login number would read differently on different servers
+
+**Issue:** A login with the right account and password failed now and then: "invalid password" in the game, or stuck until the 15 s handshake timeout, and fine on the next try. Seen with the launcher's Auto-Login, which hands the client the same saved login each time; the logs of this PC hold five refusals at the proof step for a saved login since July and nine handshake timeouts. The proxy does the 1.12 login (SRP6) against the login server itself. About one draw in fifty gives one of its numbers a zero byte at one end, and login servers read such a number in two ways: at full width, as the 1.12 client does and as vmangos does since 2026-11-03 (its commit ceda147ab), or with the zero bytes at the top trimmed off, as vmangos did before. The proxy hashed the numbers trimmed, padded a short shared secret at the wrong end, and sent a public key with a zero top byte one byte short. What each of the five values led to:
+
+| Value with a zero byte | Full-width server (vmangos today) | Trimming server (vmangos before 2026-11-03) |
+|---|---|---|
+| Public key A, top byte | proof packet a byte short, the server waits | the same |
+| Shared secret S, top byte | refused | refused |
+| Shared secret S, low byte | refused | accepted |
+| Session key, top byte | refused | accepted, but the server's answer is not the one the proxy expects, so the proxy reports a failed login |
+| Proof, top byte | accepted | accepted, with the same mismatch of the answer |
+
+Xian55/HermesProxy fixed this on 2026-10-31 (b8b1aae0); the redraw is ported from there. Whether the three refusals of 2026-12-28 had this cause is not known: the log does not record the numbers of a failed login, and three in seventeen starts is more than this gives.
+
+**Change:**
+- `Auth/LegacySrp6.cs` (new): the client's half of the login. It draws the client's secret again, up to 64 times, until the public key has 32 bytes, the shared secret has 32 bytes and no zero low byte, and the session key and the proof have no zero top byte. Every value then reads the same to both kinds of server, so the proxy does not need to know which kind it is talking to. For a draw without such a value the result is what the proxy computed before.
+- `Auth/AuthClient.cs`: the challenge handler uses it, and the session key is kept as its 40 bytes.
+- Not changed: the server's own public key B with a zero top byte, one challenge in 256, is still hashed trimmed. A trimming server accepts that and a full-width server refuses it. That needs a new challenge over a second connection or a rule per server type, and is left to a change of its own.
+- Both protocols.
+
+**Verification:** `LegacySrp6Tests` (13), all from seeded draws. 3,000 logins are accepted by a model of each kind of server, written from vmangos's source before and after that commit. A replay of one flawed draw of each of the five kinds shows that each is thrown away and that the next draw gives exactly what the old code computed. Five tests show what each flawed draw led to with the old code, as in the table. With the redraw disabled 3 tests fail; with only the public key check disabled 2 fail. Not checked in game yet: every login runs through this, so one login on each server is the check.
+
 ## 2026-12-21 — Remember another player's level from seeing them
 
 **Issue:** The 1.14 answer to a name query carries the player's level; the 1.12 one does not, so the proxy fills it from its own record of that player and sends 1 when it has none. It had a level only for the player's own characters, for guild members and for players a /who had listed, so the answer for anyone else said level 1. Race, class and sex are already taken from the player's own data when they come into view ("class on sight"); the level was not. vmangos/HermesProxy keeps it (e01fca1d). Nobody has reported anything, and no visible effect is known.
