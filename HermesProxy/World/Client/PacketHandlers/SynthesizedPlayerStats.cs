@@ -8,13 +8,6 @@ namespace HermesProxy.World.Client;
 
 public partial class WorldClient
 {
-    // Modern Classic Era 1.14 interprets UiSpellHitModifier as a *rating* and applies the
-    // Classic-Era rating-to-% conversion at L60: 7.0 spell-hit rating per 1% (empirically
-    // verified — sending field=40 displayed 5.7%, 40/5.7 ≈ 7.0). Pre-scale so the displayed
-    // value matches what we synthesize. UiHitModifier (melee/ranged) does NOT have this
-    // conversion and stays a flat %.
-    private const float SPELL_HIT_RATING_PER_PCT_L60 = 7.0f;
-
     // JimsProxy: the character-sheet stats vanilla 1.12 has no field for (Spell Healing, per-school
     // Spell Crit, melee/ranged Hit, Spell Hit), computed from the active player's equipped items,
     // visible auras, spellbook and item set bonuses. Called from the player field parse for every
@@ -61,10 +54,17 @@ public partial class WorldClient
             gs.CurrentEquippedItemIds, gs.CurrentPlayerAuraSpellIds, gs.CurrentPlayerKnownSpells,
             setBonusSpellIds);
 
-        float spellHitMod = GameData.ComputeSpellHitModifier(
+        // Spell hit is a plain percentage, like the melee/ranged value above. Addons read this
+        // field through GetSpellHitModifier and show it as a percentage. The proxy used to send
+        // seven times the percentage. That factor was tuned against CharacterStatsClassic 3.8.3,
+        // which divides the value by seven itself (versions 3.8.3 to 3.8.7 do): sending 40 read
+        // 5.7% there, which is 40 / 7, so the client passes the value on as it is. Every other
+        // reader (that addon before 3.8.3 and from 3.9.0, ExtendedCharacterStats, WeakAuras)
+        // showed an item with +1% spell hit as 7%. With the plain percentage, versions 3.8.3 to
+        // 3.8.7 of that addon show a seventh of the value.
+        data.UiSpellHitModifier = GameData.ComputeSpellHitModifier(
             gs.CurrentEquippedItemIds, gs.CurrentPlayerAuraSpellIds, gs.CurrentPlayerKnownSpells,
             setBonusSpellIds);
-        data.UiSpellHitModifier = spellHitMod * SPELL_HIT_RATING_PER_PCT_L60;
     }
 
     // JimsProxy: re-emit the synthesized stats once an equipped item's template is known.
@@ -76,7 +76,7 @@ public partial class WorldClient
     // the next server-side player values update, which for an idle level 60 was the next
     // equip (a warrior with +1% hit bracers saw 0% until swapping shoulders). A values
     // update carrying just these fields corrects the sheet as each equipped template lands.
-    void ResendSynthesizedPlayerStatsForItemTemplate(uint itemEntry)
+    internal void ResendSynthesizedPlayerStatsForItemTemplate(uint itemEntry)
     {
         if (LegacyVersion.ExpansionVersion != 1)
             return;
@@ -99,7 +99,7 @@ public partial class WorldClient
             {
                 item = itemEntry,
                 hit = update.ActivePlayerData.UiHitModifier,
-                spell_hit_rating = update.ActivePlayerData.UiSpellHitModifier,
+                spell_hit = update.ActivePlayerData.UiSpellHitModifier,
                 healing = update.ActivePlayerData.ModHealingDonePos,
             });
         }
