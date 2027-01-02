@@ -42,7 +42,8 @@ public sealed class BossSlots
             if (!mob.IsEmpty())
                 Engage(session, slot, mob);
 
-            if (mob != old)
+            // Once per change of a slot, which an addon can do on every mouse-over: DebugOutput only.
+            if (mob != old && Framework.Settings.DebugOutput)
                 Log.Event("boss_slot.set", new { slot, mob = mob.IsEmpty() ? "" : mob.ToClientGuidString() });
         }
     }

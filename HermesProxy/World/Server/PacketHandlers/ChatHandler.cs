@@ -643,7 +643,9 @@ public partial class WorldSocket
                 session.GameState.BossSlots.Set(session, slot, WowGuid128.Empty);
                 break;
             default:
-                Log.Event("chat.boss_slot_sideband.unknown", new { args });
+                // Any addon can send this, and a faulty one can repeat it: DebugOutput only.
+                if (Framework.Settings.DebugOutput)
+                    Log.Event("chat.boss_slot_sideband.unknown", new { args });
                 break;
         }
     }

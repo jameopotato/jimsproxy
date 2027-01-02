@@ -241,6 +241,12 @@ public class BossSlotsTests
     [InlineData("Creature-0-1-0-0-12099-00000001A2B3")]
     [InlineData("Creature-0-1-0-0-12099-000001A2BZ")]
     [InlineData("Creature-0-1-0-0--5-000001A2B3")]
+    [InlineData("Creature-0-1-8192-0-12099-000001A2B3")]   // map field one past its 13 bits
+    [InlineData("Creature-0-1-70000-0-12099-000001A2B3")]  // map field past 16 bits: refused, not wrapped to 4464
+    [InlineData("Creature-0-1-0-0-012099-000001A2B3")]     // a leading zero the client never writes
+    [InlineData("Creature-0-1-0-0-12099-000001a2b3")]      // lower case hex the client never writes
+    [InlineData("Creature-5-1-0-0-12099-000001A2B3")]
+    [InlineData("Vehicle-0-1-0-0-12099-000001A2B3")]
     public void TryParseMob_AnythingElse_IsRefused(string text)
     {
         Assert.False(BossSlots.TryParseMob(text, out var mob));

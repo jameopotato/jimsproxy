@@ -13,6 +13,19 @@ A fork of [WowLegacyCore/HermesProxy](https://github.com/WowLegacyCore/HermesPro
 
 ---
 
+## 2027-01-01 — Boss slots: an addon can put a chosen mob in boss1 to boss5 (#609)
+
+**Issue:** A feature, not a fault. As #609 describes it: on the 1.14 client an addon button cannot target one chosen creature among several with the same name. `/target <name>` does not pick between them, and the client refuses `nameplateN` units as a button's target. It does accept `boss1` to `boss5`, and a 1.12 server never fills those. Proposed, with the code, by Smopraq in #609.
+
+**Change:**
+- `World/Server/PacketHandlers/ChatHandler.cs`: a `BOSS` command on the `JP` addon messages (`HandleBossSlotSideband`). `BOSS\tHELLO` is answered with the hidden addon message `BOSS\tOK`, so an addon can tell that the proxy knows the command. `BOSS\tSET\t<slot>\t<guid>` puts the creature or pet with that `UnitGUID()` text in slot 1 to 5. Any text that is not a creature or pet GUID this proxy could have made (a player, a game object, a field out of range) empties the slot. `BOSS\tCLEAR\t<slot>` empties it. A malformed command changes nothing.
+- `World/BossSlots.cs` (new): the five slots, kept per character session. A mob leaving a slot is sent as `SMSG_INSTANCE_ENCOUNTER_DISENGAGE_UNIT`, a mob entering as `SMSG_INSTANCE_ENCOUNTER_ENGAGE_UNIT` with the slot number as the frame priority. A repeated `SET` of the same mob is sent again.
+- `World/Server/Packets/InstancePackets.cs`: the two packets, on the instance connection (listed in `PacketConnectionTableTests`). Xian55's line has packet classes with the same names and the same layout, on the default connection. At the next rebase one pair has to go, and the pair that stays must be on the instance connection.
+- The two log lines (`boss_slot.set`, `chat.boss_slot_sideband.unknown`) are written with `DebugOutput` on only.
+- Both protocols. The proxy talks to the client only: the `BOSS` messages are not forwarded and nothing is sent to the server. Without an addon that sends `BOSS`, nothing changes. Per #609 the client's own boss frames show the mobs in the slots unless the addon hides them.
+
+**Verification:** `BossSlotsTests`, 43 cases through the real addon message handler: the exact bytes of both packets for every slot, the order on a swap, a repeat and a clear, one mob in two slots, the answer to `HELLO`, 16 malformed commands that change nothing, which GUID texts are accepted and which refused, and nothing written to the server in the set, clear, hello and malformed cases. With the re-send for a second slot, the written-out-again GUID check and the instance connection each taken out, 16 of the 47 cases (these 43 and the connection table's 4) fail. In game, by the reporter: on v5.2.6-beta.1 targeting through `boss1` works, in combat too. On earlier builds that sent the same two packets, `boss1` and `boss2` filled together hit the exact mob among mobs of one name. Not checked in game: slots 3 to 5, a higher slot filled while a lower one is empty, one mob in two slots, and what the client keeps in a slot across a loading screen or a logout.
+
 ## 2026-12-21 — Remember another player's level from seeing them
 
 **Issue:** The 1.14 answer to a name query carries the player's level; the 1.12 one does not, so the proxy fills it from its own record of that player and sends 1 when it has none. It had a level only for the player's own characters, for guild members and for players a /who had listed, so the answer for anyone else said level 1. Race, class and sex are already taken from the player's own data when they come into view ("class on sight"); the level was not. vmangos/HermesProxy keeps it (e01fca1d). Nobody has reported anything, and no visible effect is known.
