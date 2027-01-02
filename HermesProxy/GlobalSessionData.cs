@@ -837,6 +837,7 @@ public sealed class GameSessionData
     public long LastPetSpellsTick;
     public readonly Lock PetBarLock = new();
     public WowGuid128 CurrentSelection;
+    public readonly BossSlots BossSlots = new();   // the mobs addons put in the client's boss1 to boss5
     public WowGuid64 CurrentAttackTarget;        // active CMSG_ATTACK_SWING victim, cleared on ATTACK_STOP/CANCEL_COMBAT
     public bool WaitingForAttackStart;           // true between CMSG_ATTACK_SWING and SMSG_ATTACK_START
     public bool DeferredAttackStop;              // CMSG_ATTACK_STOP received while waiting for SMSG_ATTACK_START
