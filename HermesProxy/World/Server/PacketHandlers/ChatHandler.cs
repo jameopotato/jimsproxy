@@ -575,7 +575,7 @@ public partial class WorldSocket
     // protocol no longer carries. Body grammar:
     //   "1" / "0"          — handshake on/off (legacy castbar/HC interop)
     //   "<cmd>\t<args>..." — structured command, e.g. "Z\tStormwind City", "P\tLOCK\t1",
-    //                        "H\tAMOUNT\t1"
+    //                        "H\tAMOUNT\t1", "BOSS\tHELLO"
     private void HandleJimsPlusSideband(string body)
     {
         if (string.IsNullOrEmpty(body)) return;
@@ -608,6 +608,44 @@ public partial class WorldSocket
                 break;
             case "R":
                 HandleReadyCheckSideband(args);
+                break;
+            case "BOSS":
+                HandleBossSlotSideband(args);
+                break;
+        }
+    }
+
+    // Boss slot sideband: the client can target boss1 to boss5 exactly, also among mobs with the same
+    // name, so an addon can put a mob there and have a secure button target it.
+    //   "HELLO"               answers "BOSS\tOK" (hidden addon message, prefix "JP"); changes no slot
+    //   "SET\t<slot>\t<guid>" puts that mob (UnitGUID text) in the slot; anything but a mob empties it
+    //   "CLEAR\t<slot>"       empties the slot
+    // Client side only: nothing goes to the server.
+    private void HandleBossSlotSideband(string args)
+    {
+        string[] parts = args.Split('\t');
+        var session = GetSession();
+
+        switch (parts[0])
+        {
+            case "HELLO" when parts.Length == 1:
+                var player = session.GameState.CurrentPlayerGuid;
+                if (player.IsEmpty()) return;
+                session.WorldClient?.SendPacketToClient(new ChatPkt(session, ChatMessageTypeModern.Whisper,
+                    "BOSS\tOK", (uint)Language.AddonBfA,
+                    player, "", player, "", "", ChatFlags.None, "JP"));
+                break;
+            case "SET" when parts.Length == 3 && BossSlots.TryParseSlot(parts[1], out int slot):
+                BossSlots.TryParseMob(parts[2], out var mob);
+                session.GameState.BossSlots.Set(session, slot, mob);
+                break;
+            case "CLEAR" when parts.Length == 2 && BossSlots.TryParseSlot(parts[1], out int slot):
+                session.GameState.BossSlots.Set(session, slot, WowGuid128.Empty);
+                break;
+            default:
+                // Any addon can send this, and a faulty one can repeat it: DebugOutput only.
+                if (Framework.Settings.DebugOutput)
+                    Log.Event("chat.boss_slot_sideband.unknown", new { args });
                 break;
         }
     }

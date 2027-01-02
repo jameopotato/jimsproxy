@@ -276,3 +276,31 @@ class RaidInstanceMessage : ServerPacket, ISpanWritable
     public bool Locked;
     public bool Extended;
 }
+
+// Fills and empties the client's boss unit slots (BossSlots.cs). Layout as in TrinityCore wotlk_classic InstancePackets.cpp and
+// WowPacketParser V6_0_2 InstanceHandler: packed guid, then uint8 priority (engage only).
+public class InstanceEncounterEngageUnit : ServerPacket
+{
+    public InstanceEncounterEngageUnit() : base(Opcode.SMSG_INSTANCE_ENCOUNTER_ENGAGE_UNIT, ConnectionType.Instance) { }
+
+    public override void Write()
+    {
+        _worldPacket.WritePackedGuid128(Unit);
+        _worldPacket.WriteUInt8(TargetFramePriority);
+    }
+
+    public WowGuid128 Unit;
+    public byte TargetFramePriority;
+}
+
+public class InstanceEncounterDisengageUnit : ServerPacket
+{
+    public InstanceEncounterDisengageUnit() : base(Opcode.SMSG_INSTANCE_ENCOUNTER_DISENGAGE_UNIT, ConnectionType.Instance) { }
+
+    public override void Write()
+    {
+        _worldPacket.WritePackedGuid128(Unit);
+    }
+
+    public WowGuid128 Unit;
+}

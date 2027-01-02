@@ -170,6 +170,8 @@ public class PacketConnectionTableTests
         [typeof(InspectHonorStatsResultTBC)] = ConnectionType.Realm,               // SMSG_INSPECT_HONOR_STATS
         [typeof(InspectPvP)] = ConnectionType.Realm,                               // SMSG_INSPECT_PVP
         [typeof(InspectResult)] = ConnectionType.Instance,                         // SMSG_INSPECT_RESULT
+        [typeof(InstanceEncounterDisengageUnit)] = ConnectionType.Instance,        // SMSG_INSTANCE_ENCOUNTER_DISENGAGE_UNIT
+        [typeof(InstanceEncounterEngageUnit)] = ConnectionType.Instance,           // SMSG_INSTANCE_ENCOUNTER_ENGAGE_UNIT
         [typeof(InstanceReset)] = ConnectionType.Realm,                            // SMSG_INSTANCE_RESET
         [typeof(InstanceResetFailed)] = ConnectionType.Realm,                      // SMSG_INSTANCE_RESET_FAILED
         [typeof(InstanceSaveCreated)] = ConnectionType.Realm,                      // SMSG_INSTANCE_SAVE_CREATED
